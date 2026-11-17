@@ -22,6 +22,7 @@ import { CHARACTERS } from './lobby/characters.js';
 import { LobbyBus } from './lobby/LobbyBus.js';
 import { LobbyMock } from './lobby/LobbyMock.js';
 import { CharacterPreviews, type PreviewFactory } from './previews.js';
+import { gameMusic } from '../audio/GameMusic.js';
 
 /** Application PixiJS : contient le renderer, le stage et la boucle de rendu. */
 const app = new Application();
@@ -43,6 +44,11 @@ await app.init({
 
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
+
+// La musique du menu joue sur tous les écrans hors partie (menu, options,
+// salle d'attente). Le directeur musical prend le relais quand la partie
+// démarre, selon le nombre de joueurs encore en jeu.
+gameMusic.showMenu();
 
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
 // casser l'écran : on journalise et Menu retombe sur la grille par défaut.

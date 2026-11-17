@@ -4,10 +4,18 @@ import { InputManager } from './core/InputManager.js';
 import { gridToPixel, drawBoard, GRID_WIDTH, GRID_HEIGHT, TILE_SIZE } from './core/grid.js';
 import { HUD } from './ui/HUD.js';
 import { Player } from './entities/Player.js';
-
-
+import { NetworkManager } from './core/NetworkManager.js';
+import { gameMusic } from './audio/GameMusic.js';
+import { connectGameMusic } from './audio/connectGameMusic.js';
 
 async function main() {
+  // Le serveur annonce le début de la partie et les joueurs encore en jeu :
+  // le directeur musical choisit la piste en conséquence (3-4 = combat,
+  // 2 = 1 vs 1, hors partie = menu).
+  const serverUrl = `ws://${window.location.hostname || 'localhost'}:8080`;
+  const network = new NetworkManager(serverUrl);
+  connectGameMusic(gameMusic, network);
+
   const gameWidth = GRID_WIDTH * TILE_SIZE;
   const gameHeight = GRID_HEIGHT * TILE_SIZE + 50; // +50 pour le HUD
 
