@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { performance } from "node:perf_hooks";
 import { WebSocketServer, type RawData } from "ws";
 import { GameManager, type ClientMessage } from "./gameManager";
 
 const server = createServer();
 const wss = new WebSocketServer({ server });
 const gameManager = new GameManager();
+const movementTickMs = 1000 / 60;
+let movementTimer: NodeJS.Timeout | undefined;
 
 function isClientMessage(value: unknown): value is ClientMessage {
   return (
@@ -18,8 +21,7 @@ function isClientMessage(value: unknown): value is ClientMessage {
 
 wss.on("connection", (socket) => {
   const playerId = randomUUID();
-  gameManager.connect(playerId, socket);
-  console.log(`Client connecté! ID: ${playerId}`);
+  gameManager.connect(playerId, socket, wss.clients.size);
 
   socket.on("message", (raw: RawData) => {
     try {
@@ -45,18 +47,27 @@ wss.on("connection", (socket) => {
   });
 
   socket.on("close", () => {
-    console.log(`Client déconnecté ID: ${playerId}`);
-    gameManager.disconnect(playerId);
+    gameManager.disconnect(playerId, wss.clients.size);
   });
 });
 
 function startServer(): void {
   server.listen(8080, () => {
+    let lastTick = performance.now();
+    movementTimer = setInterval(() => {
+      const now = performance.now();
+      gameManager.updateMovement(now - lastTick);
+      lastTick = now;
+    }, movementTickMs);
     console.log("Serveur démarré sur le port 8080");
   });
 }
 
 function stopServer(): void {
+  if (movementTimer) {
+    clearInterval(movementTimer);
+    movementTimer = undefined;
+  }
   wss.close();
   server.close(() => {
     console.log("Serveur arrêté");

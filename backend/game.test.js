@@ -3,10 +3,12 @@ const { Tile } = require('./dist/Tile');
 const { TileMap } = require('./dist/TileMap');
 
 function createMap() {
+    const floor = () => new Tile('floor', true, false);
+    const wall = () => new Tile('wall', false, false);
     return new TileMap([
-        [new Tile(false), new Tile(false), new Tile(false)],
-        [new Tile(false), new Tile(true), new Tile(false)],
-        [new Tile(false), new Tile(false), new Tile(false)],
+        [floor(), floor(), floor()],
+        [wall(), floor(), floor()],
+        [floor(), floor(), floor()],
     ]);
 }
 

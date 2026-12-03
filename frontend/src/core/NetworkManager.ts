@@ -1,49 +1,102 @@
-type MessageHandler = (data: any) => void;
+type MessageHandler = (data: unknown) => void;
+
+interface ServerMessage {
+  type: string;
+  data?: unknown;
+}
+
+function isServerMessage(value: unknown): value is ServerMessage {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    typeof value.type === 'string'
+  );
+}
 
 export class NetworkManager {
-  private socket: WebSocket;
-  private handlers: Map<string, MessageHandler[]> = new Map();
+  private readonly socket: WebSocket;
+  private readonly handlers = new Map<string, Set<MessageHandler>>();
+  private readonly openPromise: Promise<void>;
 
   constructor(url: string) {
     this.socket = new WebSocket(url);
+    this.openPromise = new Promise((resolve, reject) => {
+      this.socket.addEventListener(
+        'open',
+        () => {
+          console.log('Connecté au serveur');
+          resolve();
+        },
+        { once: true },
+      );
+      this.socket.addEventListener(
+        'error',
+        () => reject(new Error(`Connexion WebSocket impossible : ${url}`)),
+        { once: true },
+      );
+    });
 
-    this.socket.onopen = () => {
-      console.log('Connecté au serveur');
-    };
+    this.socket.addEventListener('message', (event: MessageEvent<unknown>) => {
+      if (typeof event.data !== 'string') {
+        console.error('Message WebSocket reçu dans un format inattendu');
+        return;
+      }
 
-    this.socket.onmessage = (event) => {
-      const message = JSON.parse(event.data);
+      let message: unknown;
+      try {
+        message = JSON.parse(event.data);
+      } catch (error) {
+        console.error('Message JSON invalide reçu du serveur', error);
+        return;
+      }
+
+      if (!isServerMessage(message)) {
+        console.error('Structure de message serveur invalide', message);
+        return;
+      }
       this.dispatch(message.type, message.data);
-    };
+    });
 
-    this.socket.onclose = () => {
+    this.socket.addEventListener('close', () => {
       console.log('Déconnecté du serveur');
-    };
-
-    this.socket.onerror = (err) => {
-      console.error('Erreur WebSocket', err);
-    };
+    });
+    this.socket.addEventListener('error', (error) => {
+      console.error('Erreur WebSocket', error);
+    });
   }
 
-  // S'abonner à un type de message venant du serveur
-  on(type: string, handler: MessageHandler) {
-    if (!this.handlers.has(type)) {
-      this.handlers.set(type, []);
+  waitUntilOpen(): Promise<void> {
+    return this.openPromise;
+  }
+
+  get isConnected(): boolean {
+    return this.socket.readyState === WebSocket.OPEN;
+  }
+
+  on(type: string, handler: MessageHandler): () => void {
+    let handlers = this.handlers.get(type);
+    if (!handlers) {
+      handlers = new Set();
+      this.handlers.set(type, handlers);
     }
-    this.handlers.get(type)!.push(handler);
+    handlers.add(handler);
+    return () => handlers?.delete(handler);
   }
 
-  private dispatch(type: string, data: any) {
-    const handlers = this.handlers.get(type);
-    if (handlers) {
-      handlers.forEach((h) => h(data));
+  send(type: string, data?: unknown): void {
+    if (!this.isConnected) {
+      throw new Error(`Impossible d'envoyer ${type} : WebSocket déconnecté`);
     }
+
+    this.socket.send(
+      JSON.stringify(data === undefined ? { type } : { type, data }),
+    );
   }
 
-  // Envoyer un message au serveur
-  send(type: string, data: any) {
-    if (this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({ type, data }));
+  private dispatch(type: string, data: unknown): void {
+    for (const handler of this.handlers.get(type) ?? []) {
+      handler(data);
     }
   }
 }

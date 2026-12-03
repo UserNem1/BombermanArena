@@ -27,6 +27,10 @@ export declare class Button extends Container {
     activate(): void;
     /** Marque le bouton comme focus clavier (couronne visuelle). */
     setFocused(focused: boolean): void;
+    /** Remplace le libellé affiché au centre du bouton. */
+    setLabel(label: string): void;
+    /** Libellé actuellement affiché au centre du bouton. */
+    getLabel(): string;
     /**
      * Redessine le bouton.
      * @param hovered Indique si le curseur survole le bouton.

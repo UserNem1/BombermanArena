@@ -1,11 +1,14 @@
-type MessageHandler = (data: any) => void;
+type MessageHandler = (data: unknown) => void;
 export declare class NetworkManager {
-    private socket;
-    private handlers;
+    private readonly socket;
+    private readonly handlers;
+    private readonly openPromise;
     constructor(url: string);
-    on(type: string, handler: MessageHandler): void;
+    waitUntilOpen(): Promise<void>;
+    get isConnected(): boolean;
+    on(type: string, handler: MessageHandler): () => void;
+    send(type: string, data?: unknown): void;
     private dispatch;
-    send(type: string, data: any): void;
 }
 export {};
 //# sourceMappingURL=NetworkManager.d.ts.map

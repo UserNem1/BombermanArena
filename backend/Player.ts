@@ -9,6 +9,7 @@ export class Player {
     public y = 1,
     public name = "Player 1",
     public health = 5,
+    public direction: Direction = "down",
   ) {
     this.id = id;
     this.x = x;
@@ -22,19 +23,19 @@ export class Player {
     console.log(`Nom: ${this.name}, Santé: ${this.health}`);
   }
 
-  move(direction: Direction): void {
+  move(direction: Direction, distance = 1): void {
     switch (direction) {
       case "up":
-        this.y -= 1;
+        this.y -= distance;
         break;
       case "down":
-        this.y += 1;
+        this.y += distance;
         break;
       case "left":
-        this.x -= 1;
+        this.x -= distance;
         break;
       case "right":
-        this.x += 1;
+        this.x += distance;
         break;
     }
   }
