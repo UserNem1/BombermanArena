@@ -314,3 +314,4 @@ export class AnimationPersonnageMenu extends Container {
         this.active.visible = phase !== 'pause';
     }
 }
+//# sourceMappingURL=AnimationPersonnageMenu.js.map

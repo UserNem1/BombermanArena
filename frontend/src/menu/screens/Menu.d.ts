@@ -6,7 +6,7 @@
  * l'échelle et la centre, puis étire le fond pour couvrir toute la fenêtre
  * via `coverBackdrop`.
  */
-import { Container, Texture } from 'pixi.js';
+import { Container, Texture } from "pixi.js";
 /**
  * Un menu est un `Container` : un groupe d'objets graphiques que l'on
  * peut déplacer, mettre à l'échelle et afficher d'un seul bloc.

@@ -1,4 +1,4 @@
-import { Assets, Container, Graphics } from 'pixi.js';
+import { Application, Assets, Sprite, Container, Graphics } from 'pixi.js';
 export const TILE_SIZE = 32;
 export const GRID_WIDTH = 15;
 export const GRID_HEIGHT = 13;
@@ -67,3 +67,4 @@ export function checkWallCollision(px, py, size) {
     }
     return false;
 }
+//# sourceMappingURL=grid.js.map

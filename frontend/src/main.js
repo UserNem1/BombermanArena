@@ -84,3 +84,4 @@ async function main() {
     setTimeout(() => hud.updateKills(1), 3000);
 }
 main();
+//# sourceMappingURL=main.js.map

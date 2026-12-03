@@ -6,14 +6,15 @@
  * l'échelle et la centre, puis étire le fond pour couvrir toute la fenêtre
  * via `coverBackdrop`.
  */
-import { Container, Sprite } from 'pixi.js';
-import { Button } from '../components/Button.js';
-import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, createCenteredTitle, } from '../design.js';
-import { Grid } from '../components/Grid.js';
+import { Container, Sprite, Text, Texture } from "pixi.js";
+import { Button } from "../components/Button.js";
+import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, createCenteredTitle, } from "../design.js";
+import { Grid } from "../components/Grid.js";
+import { connectToServer } from "../net/connection.js";
 /** Couleurs du menu (0xRRGGBB). */
 const TITLE_COLOR = 0xffd166;
-const TITLE_STROKE = '#4a1d00';
-const SUBTITLE_STROKE = '#0b2545';
+const TITLE_STROKE = "#4a1d00";
+const SUBTITLE_STROKE = "#0b2545";
 /** Décalage du sous-titre sous le titre (px). */
 const SUBTITLE_OFFSET = 58;
 /** Ordonnée du premier bouton et espacement vertical (px). */
@@ -45,14 +46,14 @@ export class Menu extends Container {
         }
         // Titre principal, puis sous-titre centrés ; `createCenteredTitle`
         // gère l'ancrage au centre et le style partagé.
-        const title = createCenteredTitle('BOMBERMAN', DESIGN_HEIGHT * TITLE_Y, {
+        const title = createCenteredTitle("BOMBERMAN", DESIGN_HEIGHT * TITLE_Y, {
             fill: TITLE_COLOR,
             fontSize: 64,
             letterSpacing: 6,
             strokeColor: TITLE_STROKE,
             strokeWidth: 7,
         });
-        const subtitle = createCenteredTitle('ARENA', DESIGN_HEIGHT * TITLE_Y + SUBTITLE_OFFSET, {
+        const subtitle = createCenteredTitle("ARENA", DESIGN_HEIGHT * TITLE_Y + SUBTITLE_OFFSET, {
             fill: COLORS.accent,
             fontSize: 34,
             letterSpacing: 20,
@@ -64,10 +65,11 @@ export class Menu extends Container {
         // Libellé de chaque bouton et action associée. Un tableau de paires
         // [texte, fonction] évite de répéter trois fois le même code.
         const entries = [
-            ['JOUER', onPlay],
+            // JOUER ouvre la connexion WebSocket vers le backend (menu de connexion).
+            ["JOUER", () => connectToServer()],
             // L'écran Options arrive sur une branche dédiée : simple trace ici.
-            ['OPTIONS', () => console.log('[menu] Options (à venir)')],
-            ['QUITTER', () => window.close()],
+            ["OPTIONS", () => console.log("[menu] Options (à venir)")],
+            ["QUITTER", () => window.close()],
         ];
         entries.forEach(([label, onClick], index) => {
             const button = new Button(label, onClick);
@@ -104,3 +106,4 @@ export class Menu extends Container {
         return true;
     }
 }
+//# sourceMappingURL=Menu.js.map
