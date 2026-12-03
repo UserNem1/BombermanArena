@@ -117,4 +117,3 @@ export function firstContentCell(boxes, width, height, cols = SHEET_COLS, rows =
     const index = boxes.findIndex((box, i) => !isEmpty(box, i));
     return index === -1 ? 0 : index;
 }
-//# sourceMappingURL=planche.js.map

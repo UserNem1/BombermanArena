@@ -66,4 +66,3 @@ export class Player extends Container {
         }
     }
 }
-//# sourceMappingURL=Player.js.map

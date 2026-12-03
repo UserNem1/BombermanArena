@@ -3,9 +3,25 @@ import { Bomb } from "./Bomb";
 import { Player, type Direction } from "./Player";
 import { TileMap } from "./TileMap";
 import { TileSet } from "./TileSet";
-const tileset = new TileSet();
 
 export type ClientMessage = { type: string; data?: unknown };
+
+interface TileMapSnapshot {
+  width: number;
+  height: number;
+  tiles: string[][];
+}
+
+interface PlayerSnapshot {
+  id: string;
+  x: number;
+  y: number;
+}
+
+interface GameStateSnapshot {
+  map: TileMapSnapshot;
+  players: PlayerSnapshot[];
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -20,12 +36,11 @@ function isDirection(value: unknown): value is Direction {
 export class GameManager {
   private readonly clients = new Map<string, WebSocket>();
   private readonly players = new Map<string, Player>();
+  private readonly tileSet = new TileSet();
+  private readonly gridWidth = 21;
+  private readonly gridHeight = 13;
   private gameState: "LOBBY" | "IN_GAME" = "LOBBY";
-  private readonly gameMap = new TileMap(
-    Array.from({ length: 11 }, (_, y) =>
-      Array.from({ length: 13 }, (_, x) => tileset.get_tile("floor")),
-    ),
-  );
+  private readonly gameMap = new TileMap(this.createMap());
 
   connect(playerId: string, socket: WebSocket, nombre_joueurs: number): void {
     this.clients.set(playerId, socket);
@@ -37,7 +52,7 @@ export class GameManager {
   disconnect(playerId: string, nombre_joueurs: number): void {
     this.clients.delete(playerId);
     this.players.delete(playerId);
-    if (this.players.size < 2) {
+    if (this.players.size === 0) {
       this.gameState = "LOBBY";
     }
     this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
@@ -74,10 +89,14 @@ export class GameManager {
         break;
       case "LEAVE_LOBBY":
         this.players.delete(playerId);
+        if (this.players.size === 0) {
+          this.gameState = "LOBBY";
+        }
+        this.broadcast("GAME_STATE", this.getGameState());
         this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
         break;
       case "START_GAME":
-        this.startGame(socket);
+        this.startGame(playerId, socket);
         break;
       case "MOVE":
         this.movePlayer(playerId, socket, data);
@@ -88,6 +107,66 @@ export class GameManager {
       default:
         this.send(socket, "ERROR", { message: "Commande inconnue" });
     }
+  }
+
+  private createMap(): TileMap["tiles"] {
+    const floor = this.tileSet.get_tile("floor");
+    const wall = this.tileSet.get_tile("wall");
+    const rock = this.tileSet.get_tile("rock");
+    const spawnPoints = [
+      { x: 1, y: 1 },
+      { x: this.gridWidth - 2, y: 1 },
+      { x: 1, y: this.gridHeight - 2 },
+      { x: this.gridWidth - 2, y: this.gridHeight - 2 },
+    ];
+    const breakableCandidates: { x: number; y: number }[] = [];
+    const tiles = Array.from({ length: this.gridHeight }, (_, y) =>
+      Array.from({ length: this.gridWidth }, (_, x) => {
+        const isBorder =
+          x === 0 ||
+          y === 0 ||
+          x === this.gridWidth - 1 ||
+          y === this.gridHeight - 1;
+        if (isBorder || (x % 2 === 0 && y % 2 === 0)) {
+          return wall;
+        }
+
+        const nearSpawn = spawnPoints.some(
+          (spawn) => Math.abs(spawn.x - x) <= 1 && Math.abs(spawn.y - y) <= 1,
+        );
+        if (!nearSpawn) {
+          breakableCandidates.push({ x, y });
+        }
+        return floor;
+      }),
+    );
+
+    for (let count = 0; count < 20 && breakableCandidates.length > 0; count++) {
+      const index = Math.floor(Math.random() * breakableCandidates.length);
+      const position = breakableCandidates.splice(index, 1)[0];
+      const row = position && tiles[position.y];
+      if (position && row) {
+        row[position.x] = rock;
+      }
+    }
+
+    return tiles;
+  }
+
+  private getGameState(): GameStateSnapshot {
+    const tiles = this.gameMap.tiles;
+    return {
+      map: {
+        width: tiles[0]?.length ?? 0,
+        height: tiles.length,
+        tiles: tiles.map((row) => row.map((tile) => tile.id)),
+      },
+      players: [...this.players.values()].map(({ id, x, y }) => ({
+        id,
+        x,
+        y,
+      })),
+    };
   }
 
   private joinLobby(playerId: string, socket: WebSocket): void {
@@ -101,17 +180,34 @@ export class GameManager {
       return;
     }
 
-    this.players.set(playerId, new Player(playerId));
+    const spawnPoints = [
+      { x: 1, y: 1 },
+      { x: this.gridWidth - 2, y: this.gridHeight - 2 },
+      { x: this.gridWidth - 2, y: 1 },
+      { x: 1, y: this.gridHeight - 2 },
+    ];
+    const spawn = spawnPoints[this.players.size];
+    if (!spawn) {
+      this.send(socket, "ERROR", { message: "Aucune position disponible" });
+      return;
+    }
+
+    this.players.set(playerId, new Player(playerId, spawn.x, spawn.y));
     this.send(socket, "JOINED_LOBBY", { id: playerId });
+    this.broadcast("GAME_STATE", this.getGameState());
     this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
   }
 
-  private startGame(socket: WebSocket): void {
+  private startGame(playerId: string, socket: WebSocket): void {
     if (this.gameState !== "LOBBY") {
       this.send(socket, "ERROR", { message: "Partie en cours" });
       return;
     }
-    if (this.players.size < 2) {
+    if (!this.players.has(playerId)) {
+      this.send(socket, "ERROR", { message: "Joueur non inscrit au lobby" });
+      return;
+    }
+    if (this.players.size < 1) {
       this.send(socket, "ERROR", { message: "Pas assez de joueurs" });
       return;
     }
@@ -144,6 +240,7 @@ export class GameManager {
       id: playerId,
       x: player.x,
       y: player.y,
+      direction,
     });
   }
 

@@ -9,7 +9,7 @@
  * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
  * dans des modules testables (`design`, `screens`, `components`).
  */
-import { Application, Assets, Texture } from 'pixi.js';
+import { Application, Assets } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
@@ -88,4 +88,3 @@ const layout = () => {
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.
 app.renderer.on('resize', layout);
 layout();
-//# sourceMappingURL=renderer.js.map

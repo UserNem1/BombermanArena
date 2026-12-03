@@ -7,7 +7,7 @@
  * partagées entre les écrans (police des titres, position verticale) et
  * un fabriquant de style de titre, afin d'éviter toute duplication.
  */
-import { Graphics, Text, TextStyle } from 'pixi.js';
+import { Text, TextStyle } from 'pixi.js';
 /** Largeur logique de référence de l'interface (px). */
 export const DESIGN_WIDTH = 1280;
 /** Hauteur logique de référence de l'interface (px). */
@@ -103,4 +103,3 @@ export function createCenteredTitle(text, y, opts) {
     title.position.set(DESIGN_WIDTH / 2, y);
     return title;
 }
-//# sourceMappingURL=design.js.map

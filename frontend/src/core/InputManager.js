@@ -9,4 +9,3 @@ export class InputManager {
         return this.keys.has(key);
     }
 }
-//# sourceMappingURL=InputManager.js.map

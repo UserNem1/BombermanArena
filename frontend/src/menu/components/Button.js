@@ -101,4 +101,3 @@ export class Button extends Container {
             .stroke({ width: 2, color: border });
     }
 }
-//# sourceMappingURL=Button.js.map

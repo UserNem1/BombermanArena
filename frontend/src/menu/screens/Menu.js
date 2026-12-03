@@ -6,11 +6,10 @@
  * l'échelle et la centre, puis étire le fond pour couvrir toute la fenêtre
  * via `coverBackdrop`.
  */
-import { Container, Sprite, Text, Texture } from "pixi.js";
+import { Container, Sprite } from "pixi.js";
 import { Button } from "../components/Button.js";
 import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, createCenteredTitle, } from "../design.js";
 import { Grid } from "../components/Grid.js";
-import { connectToServer } from "../net/connection.js";
 /** Couleurs du menu (0xRRGGBB). */
 const TITLE_COLOR = 0xffd166;
 const TITLE_STROKE = "#4a1d00";
@@ -65,8 +64,7 @@ export class Menu extends Container {
         // Libellé de chaque bouton et action associée. Un tableau de paires
         // [texte, fonction] évite de répéter trois fois le même code.
         const entries = [
-            // JOUER ouvre la connexion WebSocket vers le backend (menu de connexion).
-            ["JOUER", () => connectToServer()],
+            ["JOUER", onPlay],
             // L'écran Options arrive sur une branche dédiée : simple trace ici.
             ["OPTIONS", () => console.log("[menu] Options (à venir)")],
             ["QUITTER", () => window.close()],
@@ -106,4 +104,3 @@ export class Menu extends Container {
         return true;
     }
 }
-//# sourceMappingURL=Menu.js.map

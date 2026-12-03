@@ -37,4 +37,3 @@ export class HUD extends Container {
         this.timeText.text = `${min}:${sec}`;
     }
 }
-//# sourceMappingURL=HUD.js.map
