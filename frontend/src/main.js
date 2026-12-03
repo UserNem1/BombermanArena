@@ -1,17 +1,22 @@
 import { Application, Assets, Container } from 'pixi.js';
 import { InputManager } from './core/InputManager.js';
 import { NetworkManager } from './core/NetworkManager.js';
-import { drawBoard, gridToPixel, TILE_SIZE } from './core/grid.js';
+import { drawBoard, TILE_SIZE } from './core/grid.js';
 import { HUD } from './ui/HUD.js';
 import { Player } from './entities/Player.js';
 const HUD_HEIGHT = 50;
-const MOVE_INTERVAL_MS = 140;
 const SERVER_URL = 'ws://localhost:8080';
 function isRecord(value) {
     return typeof value === 'object' && value !== null;
 }
 function isInteger(value) {
     return typeof value === 'number' && Number.isInteger(value);
+}
+function isFiniteNumber(value) {
+    return typeof value === 'number' && Number.isFinite(value);
+}
+function isDirection(value) {
+    return value === 'up' || value === 'down' || value === 'left' || value === 'right';
 }
 function isTileMapSnapshot(value) {
     return (isRecord(value) &&
@@ -23,8 +28,10 @@ function isTileMapSnapshot(value) {
 function isPlayerSnapshot(value) {
     return (isRecord(value) &&
         typeof value.id === 'string' &&
-        isInteger(value.x) &&
-        isInteger(value.y));
+        isFiniteNumber(value.x) &&
+        isFiniteNumber(value.y) &&
+        isDirection(value.direction) &&
+        typeof value.moving === 'boolean');
 }
 function parseGameState(value) {
     if (!isRecord(value) ||
@@ -57,12 +64,14 @@ async function main() {
     app.stage.addChild(gameContainer);
     const spriteSheetTexture = await Assets.load('public/assets/spriteBombermanNormal.png');
     const players = new Map();
+    const playerMovements = new Map();
     const network = new NetworkManager(SERVER_URL);
     const input = new InputManager();
     let localPlayerId;
     let gameStarted = false;
     let currentMap;
     let hud;
+    let lastSentDirection;
     const resizeGame = () => {
         if (!currentMap)
             return;
@@ -101,6 +110,7 @@ async function main() {
             if (!activeIds.has(id)) {
                 gameContainer.removeChild(player);
                 players.delete(id);
+                playerMovements.delete(id);
             }
         }
         for (const snapshot of state.players) {
@@ -110,8 +120,11 @@ async function main() {
                 players.set(snapshot.id, player);
                 gameContainer.addChild(player);
             }
-            const position = gridToPixel(snapshot.x, snapshot.y);
-            player.position.set(position.x, position.y + HUD_HEIGHT);
+            player.position.set(snapshot.x, snapshot.y + HUD_HEIGHT);
+            playerMovements.set(snapshot.id, {
+                direction: snapshot.direction,
+                moving: snapshot.moving,
+            });
         }
     });
     network.on('IN_GAME', () => {
@@ -120,43 +133,42 @@ async function main() {
     network.on('POSITION_UPDATED', (data) => {
         if (!isRecord(data) ||
             typeof data.id !== 'string' ||
-            !isInteger(data.x) ||
-            !isInteger(data.y)) {
+            !isFiniteNumber(data.x) ||
+            !isFiniteNumber(data.y) ||
+            !isDirection(data.direction) ||
+            typeof data.moving !== 'boolean') {
             console.error('Mise à jour de position invalide reçue du serveur', data);
             return;
         }
+        playerMovements.set(data.id, {
+            direction: data.direction,
+            moving: data.moving,
+        });
         const player = players.get(data.id);
-        if (!player)
-            return;
-        const position = gridToPixel(data.x, data.y);
-        player.position.set(position.x, position.y + HUD_HEIGHT);
-        if (data.direction === 'up' ||
-            data.direction === 'down' ||
-            data.direction === 'left' ||
-            data.direction === 'right') {
-            player.update(true, data.direction);
-        }
+        player?.position.set(data.x, data.y + HUD_HEIGHT);
     });
     network.on('ERROR', (data) => {
         console.error('Erreur renvoyée par le serveur', data);
     });
     await network.waitUntilOpen();
     network.send('JOIN_LOBBY');
-    let lastMoveAt = 0;
     app.ticker.add(() => {
         const direction = getPressedDirection(input);
-        const now = performance.now();
-        if (direction &&
-            gameStarted &&
+        if (gameStarted &&
             network.isConnected &&
-            now - lastMoveAt >= MOVE_INTERVAL_MS) {
-            network.send('MOVE', { direction });
-            lastMoveAt = now;
+            direction !== lastSentDirection) {
+            if (direction) {
+                network.send('MOVE', { direction });
+            }
+            else if (lastSentDirection) {
+                network.send('STOP_MOVE');
+            }
+            lastSentDirection = direction;
         }
-        const localPlayer = localPlayerId
-            ? players.get(localPlayerId)
-            : undefined;
-        localPlayer?.update(direction !== undefined, direction);
+        for (const [id, player] of players) {
+            const movement = playerMovements.get(id);
+            player.update(movement?.moving ?? false, movement?.direction);
+        }
         hud?.updateTime(Math.floor(app.ticker.lastTime / 1000));
     });
 }

@@ -30,8 +30,6 @@ export class Player extends Container {
         this.sprite.width = TILE_SIZE;
         this.sprite.height = TILE_SIZE;
         this.sprite.anchor.set(0.5);
-        this.sprite.x = TILE_SIZE / 2;
-        this.sprite.y = TILE_SIZE / 2;
         this.addChild(this.sprite);
     }
     getFrameSetKey(direction) {

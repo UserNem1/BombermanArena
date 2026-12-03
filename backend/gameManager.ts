@@ -6,6 +6,12 @@ import { TileSet } from "./TileSet";
 
 export type ClientMessage = { type: string; data?: unknown };
 
+const TILE_SIZE = 32;
+const PLAYER_HITBOX_SIZE = 20;
+const PLAYER_SPEED = 180;
+const MAX_MOVEMENT_STEP = 2;
+const MAX_DELTA_MS = 50;
+
 interface TileMapSnapshot {
   width: number;
   height: number;
@@ -16,6 +22,8 @@ interface PlayerSnapshot {
   id: string;
   x: number;
   y: number;
+  direction: Direction;
+  moving: boolean;
 }
 
 interface GameStateSnapshot {
@@ -36,6 +44,7 @@ function isDirection(value: unknown): value is Direction {
 export class GameManager {
   private readonly clients = new Map<string, WebSocket>();
   private readonly players = new Map<string, Player>();
+  private readonly movementDirections = new Map<string, Direction>();
   private readonly tileSet = new TileSet();
   private readonly gridWidth = 21;
   private readonly gridHeight = 13;
@@ -52,6 +61,7 @@ export class GameManager {
   disconnect(playerId: string, nombre_joueurs: number): void {
     this.clients.delete(playerId);
     this.players.delete(playerId);
+    this.movementDirections.delete(playerId);
     if (this.players.size === 0) {
       this.gameState = "LOBBY";
     }
@@ -89,6 +99,7 @@ export class GameManager {
         break;
       case "LEAVE_LOBBY":
         this.players.delete(playerId);
+        this.movementDirections.delete(playerId);
         if (this.players.size === 0) {
           this.gameState = "LOBBY";
         }
@@ -99,7 +110,10 @@ export class GameManager {
         this.startGame(playerId, socket);
         break;
       case "MOVE":
-        this.movePlayer(playerId, socket, data);
+        this.startMoving(playerId, socket, data);
+        break;
+      case "STOP_MOVE":
+        this.stopMoving(playerId, socket);
         break;
       case "PLACE_BOMB":
         this.placeBomb(playerId, socket);
@@ -161,10 +175,12 @@ export class GameManager {
         height: tiles.length,
         tiles: tiles.map((row) => row.map((tile) => tile.id)),
       },
-      players: [...this.players.values()].map(({ id, x, y }) => ({
+      players: [...this.players.values()].map(({ id, x, y, direction }) => ({
         id,
         x,
         y,
+        direction,
+        moving: this.movementDirections.has(id),
       })),
     };
   }
@@ -192,7 +208,14 @@ export class GameManager {
       return;
     }
 
-    this.players.set(playerId, new Player(playerId, spawn.x, spawn.y));
+    this.players.set(
+      playerId,
+      new Player(
+        playerId,
+        (spawn.x + 0.5) * TILE_SIZE,
+        (spawn.y + 0.5) * TILE_SIZE,
+      ),
+    );
     this.send(socket, "JOINED_LOBBY", { id: playerId });
     this.broadcast("GAME_STATE", this.getGameState());
     this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
@@ -216,7 +239,7 @@ export class GameManager {
     this.broadcast("IN_GAME");
   }
 
-  private movePlayer(playerId: string, socket: WebSocket, data: unknown): void {
+  private startMoving(playerId: string, socket: WebSocket, data: unknown): void {
     const player = this.players.get(playerId);
     if (this.gameState !== "IN_GAME" || !player) {
       this.send(socket, "ERROR", { message: "Partie non démarrée" });
@@ -228,20 +251,65 @@ export class GameManager {
       return;
     }
 
-    const target = { x: player.x, y: player.y };
-    if (direction === "up") target.y -= 1;
-    if (direction === "down") target.y += 1;
-    if (direction === "left") target.x -= 1;
-    if (direction === "right") target.x += 1;
+    const previousDirection = this.movementDirections.get(playerId);
+    player.direction = direction;
+    this.movementDirections.set(playerId, direction);
+    if (previousDirection !== direction) {
+      this.broadcastPosition(player, true);
+    }
+  }
 
-    if (!this.gameMap.isWalkable(target.x, target.y)) return;
-    player.move(direction);
-    this.broadcast("POSITION_UPDATED", {
-      id: playerId,
-      x: player.x,
-      y: player.y,
-      direction,
-    });
+  private stopMoving(playerId: string, socket: WebSocket): void {
+    const player = this.players.get(playerId);
+    if (this.gameState !== "IN_GAME" || !player) {
+      this.send(socket, "ERROR", { message: "Partie non démarrée" });
+      return;
+    }
+
+    if (this.movementDirections.delete(playerId)) {
+      this.broadcastPosition(player, false);
+    }
+  }
+
+  updateMovement(deltaMs: number): void {
+    if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
+
+    const distance = PLAYER_SPEED * (Math.min(deltaMs, MAX_DELTA_MS) / 1000);
+    const steps = Math.ceil(distance / MAX_MOVEMENT_STEP);
+    const stepDistance = distance / steps;
+
+    for (const [playerId, direction] of this.movementDirections) {
+      const player = this.players.get(playerId);
+      if (!player) continue;
+
+      let moved = false;
+      for (let step = 0; step < steps; step++) {
+        const previousX = player.x;
+        const previousY = player.y;
+        player.move(direction, stepDistance);
+        if (
+          !this.gameMap.isAreaWalkable(
+            player.x,
+            player.y,
+            PLAYER_HITBOX_SIZE,
+            PLAYER_HITBOX_SIZE,
+            TILE_SIZE,
+          )
+        ) {
+          player.x = previousX;
+          player.y = previousY;
+          break;
+        }
+        moved = true;
+      }
+
+      if (moved) {
+        this.broadcastPosition(player, true);
+      } else {
+        this.movementDirections.delete(playerId);
+        this.broadcastPosition(player, false);
+      }
+    }
   }
 
   private placeBomb(playerId: string, socket: WebSocket): void {
@@ -251,8 +319,24 @@ export class GameManager {
       return;
     }
 
-    const bomb = new Bomb(player, player.x, player.y, 3, 2);
+    const bomb = new Bomb(
+      player,
+      Math.floor(player.x / TILE_SIZE),
+      Math.floor(player.y / TILE_SIZE),
+      3,
+      2,
+    );
     this.broadcast("BOMB_PLACED", { id: playerId, x: bomb.x, y: bomb.y });
+  }
+
+  private broadcastPosition(player: Player, moving: boolean): void {
+    this.broadcast("POSITION_UPDATED", {
+      id: player.id,
+      x: player.x,
+      y: player.y,
+      direction: player.direction,
+      moving,
+    });
   }
 
   private send(socket: WebSocket, type: string, data?: unknown): void {
