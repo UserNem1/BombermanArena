@@ -7,6 +7,7 @@
  */
 
 import { Sprite,Container, Texture } from 'pixi.js';
+import { Button } from '../components/Button.js';
 import { Grid } from '../components/Grid.js';
 import { Menu } from '../screens/Menu.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -131,4 +132,16 @@ describe('Menu', () => {
 
     expect(menu.addToBackdrop(child)).toBe(false);
   });
+
+   it('déclenche le lancement du jeu quand le bouton JOUER est activé', () => {
+     const onPlay = vi.fn();
+     const menu = new Menu(undefined, onPlay);
+     const playButton = menu.children.find(
+       (child) => typeof (child as Button).activate === 'function',
+     ) as Button | undefined;
+
+     expect(playButton).toBeDefined();
+     playButton?.activate();
+     expect(onPlay).toHaveBeenCalledOnce();
+   });
 });

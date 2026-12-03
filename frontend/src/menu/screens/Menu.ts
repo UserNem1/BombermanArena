@@ -41,10 +41,10 @@ export class Menu extends Container {
   private readonly backdrop?: Sprite;
 
   /**
-   * @param background Image de fond du menu (1920x1080). À défaut, on
-   *   retombe sur la grille de l'arène (utile si le chargement échoue).
+   * @param background Image de fond du menu (1920x1080), si disponible.
+   * @param onPlay Action déclenchée par le bouton JOUER.
    */
-  constructor(background?: Texture) {
+  constructor(background?: Texture, onPlay: () => void = () => {}) {
     super();
 
     // Décor de fond, ajouté en premier pour rester derrière le titre et
