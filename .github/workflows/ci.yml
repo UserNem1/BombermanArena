@@ -10,6 +10,9 @@ on:
     branches:
       - main
       - develop
+      # Permet de valider les PR empilées sur une branche de travail.
+      - 'feature/**'
+      - 'fix/**'
 
 jobs:
   validate:
