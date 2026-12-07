@@ -1,112 +1,244 @@
-import { checkWallCollision } from './core/grid.js';
 import { Application, Assets, Container } from 'pixi.js';
 import { InputManager } from './core/InputManager.js';
-import { gridToPixel, drawBoard, GRID_WIDTH, GRID_HEIGHT, TILE_SIZE } from './core/grid.js';
+import { NetworkManager } from './core/NetworkManager.js';
+import { drawBoard, TILE_SIZE, type TileMapSnapshot } from './core/grid.js';
 import { HUD } from './ui/HUD.js';
 import { Player } from './entities/Player.js';
-import { NetworkManager } from './core/NetworkManager.js';
 import { gameMusic } from './audio/GameMusic.js';
 import { connectGameMusic } from './audio/connectGameMusic.js';
 
-async function main() {
-  // Le serveur annonce le début de la partie et les joueurs encore en jeu :
-  // le directeur musical choisit la piste en conséquence (3-4 = combat,
-  // 2 = 1 vs 1, hors partie = menu).
-  const serverUrl = `ws://${window.location.hostname || 'localhost'}:8080`;
-  const network = new NetworkManager(serverUrl);
-  connectGameMusic(gameMusic, network);
+const HUD_HEIGHT = 50;
+const SERVER_URL = 'ws://localhost:8080';
 
-  const gameWidth = GRID_WIDTH * TILE_SIZE;
-  const gameHeight = GRID_HEIGHT * TILE_SIZE + 50; // +50 pour le HUD
+type Direction = 'up' | 'down' | 'left' | 'right';
 
+interface PlayerSnapshot {
+  id: string;
+  x: number;
+  y: number;
+  direction: Direction;
+  moving: boolean;
+}
+
+interface PlayerMovement {
+  direction: Direction;
+  moving: boolean;
+}
+
+interface GameStateSnapshot {
+  map: TileMapSnapshot;
+  players: PlayerSnapshot[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isDirection(value: unknown): value is Direction {
+  return value === 'up' || value === 'down' || value === 'left' || value === 'right';
+}
+
+function isTileMapSnapshot(value: unknown): value is TileMapSnapshot {
+  return (
+    isRecord(value) &&
+    isInteger(value.width) &&
+    isInteger(value.height) &&
+    Array.isArray(value.tiles) &&
+    value.tiles.every(
+      (row) => Array.isArray(row) && row.every((tile) => typeof tile === 'string'),
+    )
+  );
+}
+
+function isPlayerSnapshot(value: unknown): value is PlayerSnapshot {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.y) &&
+    isDirection(value.direction) &&
+    typeof value.moving === 'boolean'
+  );
+}
+
+function parseGameState(value: unknown): GameStateSnapshot {
+  if (
+    !isRecord(value) ||
+    !isTileMapSnapshot(value.map) ||
+    !Array.isArray(value.players) ||
+    !value.players.every(isPlayerSnapshot)
+  ) {
+    throw new Error('État de jeu reçu du serveur invalide');
+  }
+  return { map: value.map, players: value.players };
+}
+
+function getPressedDirection(input: InputManager): Direction | undefined {
+  if (input.isPressed('ArrowUp') || input.isPressed('w')) return 'up';
+  if (input.isPressed('ArrowDown') || input.isPressed('s')) return 'down';
+  if (input.isPressed('ArrowLeft') || input.isPressed('a')) return 'left';
+  if (input.isPressed('ArrowRight') || input.isPressed('d')) return 'right';
+  return undefined;
+}
+
+async function main(): Promise<void> {
   const app = new Application();
   await app.init({
-    resizeTo: window, // le canvas suit automatiquement la taille de la fenêtre
+    resizeTo: window,
     background: '#363b3c',
   });
   document.body.appendChild(app.canvas);
 
-  // --- Container qui regroupe tout le contenu du jeu ---
   const gameContainer = new Container();
   app.stage.addChild(gameContainer);
 
-  const hud = new HUD(gameWidth);
-  gameContainer.addChild(hud);
+  const spriteSheetTexture = await Assets.load(
+    'public/assets/spriteBombermanNormal.png',
+  );
+  const players = new Map<string, Player>();
+  const playerMovements = new Map<string, PlayerMovement>();
+  const network = new NetworkManager(SERVER_URL);
+  // Le directeur musical choisit la piste selon le nombre de joueurs encore
+  // en jeu (3-4 = combat, 2 = duel). Hors partie, la musique du menu joue.
+  connectGameMusic(gameMusic, network);
+  const input = new InputManager();
 
-  const board = drawBoard();
-  board.y = 50;
-  gameContainer.addChild(board);
+  let localPlayerId: string | undefined;
+  let gameStarted = false;
+  let currentMap: TileMapSnapshot | undefined;
+  let hud: HUD | undefined;
+  let lastSentDirection: Direction | undefined;
 
-  const spriteSheetTexture = await Assets.load('public/assets/spriteBombermanNormal.png');
-  const player = new Player(spriteSheetTexture);
-
-  player.width = TILE_SIZE;
-  player.height = TILE_SIZE;
-
-  const startPos = gridToPixel(1, 1);
-  player.x = startPos.x;
-  player.y = startPos.y + 50;
-
-  gameContainer.addChild(player);
-
-  // --- Fonction qui recalcule l'échelle et centre le jeu ---
-  function resizeGame() {
+  const resizeGame = (): void => {
+    if (!currentMap) return;
+    const gameWidth = currentMap.width * TILE_SIZE;
+    const gameHeight = currentMap.height * TILE_SIZE + HUD_HEIGHT;
     const scale = Math.min(
       window.innerWidth / gameWidth,
-      window.innerHeight / gameHeight
+      window.innerHeight / gameHeight,
     );
-
     gameContainer.scale.set(scale);
-    gameContainer.x = (window.innerWidth - gameWidth * scale) / 2;
-    gameContainer.y = (window.innerHeight - gameHeight * scale) / 2;
-  }
+    gameContainer.position.set(
+      (window.innerWidth - gameWidth * scale) / 2,
+      (window.innerHeight - gameHeight * scale) / 2,
+    );
+  };
+  window.addEventListener('resize', resizeGame);
 
-  resizeGame(); // au démarrage
-  window.addEventListener('resize', resizeGame); // à chaque redimensionnement
+  network.on('JOINED_LOBBY', (data) => {
+    if (!isRecord(data) || typeof data.id !== 'string') {
+      throw new Error('Identifiant de joueur invalide reçu du serveur');
+    }
+    localPlayerId = data.id;
+    network.send('START_GAME');
+  });
 
-  // --- Envoyer des infos au serveur ---
-  const input = new InputManager();
-  let lastX = 0, lastY = 0;
+  network.on('GAME_STATE', (data) => {
+    const state = parseGameState(data);
+    if (
+      !currentMap ||
+      currentMap.width !== state.map.width ||
+      currentMap.height !== state.map.height
+    ) {
+      if (currentMap) {
+        throw new Error('Le serveur a changé la carte pendant la partie');
+      }
+      currentMap = state.map;
+      const board = drawBoard(currentMap);
+      board.position.set(0, HUD_HEIGHT);
+      gameContainer.addChild(board);
+      hud = new HUD(currentMap.width * TILE_SIZE);
+      gameContainer.addChild(hud);
+      resizeGame();
+    }
+
+    const activeIds = new Set(state.players.map((player) => player.id));
+    for (const [id, player] of players) {
+      if (!activeIds.has(id)) {
+        gameContainer.removeChild(player);
+        players.delete(id);
+        playerMovements.delete(id);
+      }
+    }
+
+    for (const snapshot of state.players) {
+      let player = players.get(snapshot.id);
+      if (!player) {
+        player = new Player(spriteSheetTexture);
+        players.set(snapshot.id, player);
+        gameContainer.addChild(player);
+      }
+      player.position.set(snapshot.x, snapshot.y + HUD_HEIGHT);
+      playerMovements.set(snapshot.id, {
+        direction: snapshot.direction,
+        moving: snapshot.moving,
+      });
+    }
+  });
+
+  network.on('IN_GAME', () => {
+    gameStarted = true;
+  });
+
+  network.on('POSITION_UPDATED', (data) => {
+    if (
+      !isRecord(data) ||
+      typeof data.id !== 'string' ||
+      !isFiniteNumber(data.x) ||
+      !isFiniteNumber(data.y) ||
+      !isDirection(data.direction) ||
+      typeof data.moving !== 'boolean'
+    ) {
+      console.error('Mise à jour de position invalide reçue du serveur', data);
+      return;
+    }
+
+    playerMovements.set(data.id, {
+      direction: data.direction,
+      moving: data.moving,
+    });
+    const player = players.get(data.id);
+    player?.position.set(data.x, data.y + HUD_HEIGHT);
+  });
+
+  network.on('ERROR', (data) => {
+    console.error('Erreur renvoyée par le serveur', data);
+  });
+
+  await network.waitUntilOpen();
+  network.send('JOIN_LOBBY');
 
   app.ticker.add(() => {
-  let moved = false;
-  const speed = 1;
-  let direction: 'up' | 'down' | 'left' | 'right' | undefined;
+    const direction = getPressedDirection(input);
+    if (
+      gameStarted &&
+      network.isConnected &&
+      direction !== lastSentDirection
+    ) {
+      if (direction) {
+        network.send('MOVE', { direction });
+      } else if (lastSentDirection) {
+        network.send('STOP_MOVE');
+      }
+      lastSentDirection = direction;
+    }
 
-
-  // On teste chaque axe séparément
-  let newX = player.x;
-  let newY = player.y;
-
-  if (input.isPressed('ArrowUp')) { newY -= speed; direction = 'up'; }
-  if (input.isPressed('ArrowDown')) { newY += speed; direction = 'down'; }
-  if (input.isPressed('ArrowLeft')) { newX -= speed; direction = 'left'; }
-  if (input.isPressed('ArrowRight')) { newX += speed; direction = 'right'; }
-
-  // Déplacement horizontal, seulement si pas de collision
-  if (newX !== player.x && !checkWallCollision(newX, player.y - 50, TILE_SIZE)) {
-    player.x = newX;
-    moved = true;
-  }
-
-  // Déplacement vertical, seulement si pas de collision
-  if (newY !== player.y && !checkWallCollision(player.x, newY - 50, TILE_SIZE)) {
-    player.y = newY;
-    moved = true;
-  }
-
-
-  player.update(moved, direction);
-
-  if (moved && (player.x !== lastX || player.y !== lastY)) {
-    lastX = player.x;
-    lastY = player.y;
-  }
-
-  hud.updateTime(Math.floor(app.ticker.lastTime / 1000));
-});
-
-  setTimeout(() => hud.updateKills(1), 3000);
+    for (const [id, player] of players) {
+      const movement = playerMovements.get(id);
+      player.update(movement?.moving ?? false, movement?.direction);
+    }
+    hud?.updateTime(Math.floor(app.ticker.lastTime / 1000));
+  });
 }
 
-main();
+void main().catch((error: unknown) => {
+  console.error('[game] Initialisation impossible :', error);
+});

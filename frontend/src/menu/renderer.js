@@ -1,12 +1,15 @@
 /**
- * Point d'entrée du renderer (couche d'affichage).
+ * Point d'entrée du renderer : démarrage de l'application et câblage.
  *
- * Initialise l'application PixiJS (moteur de rendu de tous les écrans du
- * jeu) puis monte le menu principal. L'interface est dessinée dans un
- * espace de conception de 1280x720, mis à l'échelle et centré pour
- * s'adapter à la fenêtre ; le fond uni est celui du canvas.
+ * Initialise PixiJS, affiche le menu principal et envoie directement vers
+ * `game.html` lorsque le joueur choisit JOUER. L'interface du menu est
+ * dessinée dans un espace de conception de 1280x720, mis à l'échelle et
+ * centrée pour s'adapter à la fenêtre.
+ *
+ * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
+ * dans des modules testables (`design`, `screens`, `components`).
  */
-import { Application } from 'pixi.js';
+import { Application, Assets } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
@@ -28,10 +31,21 @@ await app.init({
 });
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
-// `app.stage` est la racine de l'arbre d'affichage : tout objet qui y est
-// ajouté est dessiné à l'écran. On y place le menu principal.
-const menu = new Menu();
+// Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
+// casser l'écran : on journalise et Menu retombe sur la grille par défaut.
+let background = null;
+try {
+    background = await Assets.load('assets/menu-background.png');
+}
+catch (error) {
+    console.error('[renderer] chargement du fond du menu impossible :', error);
+}
+// Le bouton JOUER ouvre le jeu directement, sans passer par le lobby.
+const menu = new Menu(background ?? undefined, startGame);
 app.stage.addChild(menu);
+function startGame() {
+    window.location.href = './game.html';
+}
 // Démonstration animée (test) : le personnage traverse l'écran, saute
 // puis disparaît, en boucle. Le sprite est inséré en dessous du texte
 // (index 1). La taille se règle dans AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
@@ -48,19 +62,22 @@ catch (error) {
 // La boucle de rendu fait avancer la démonstration à chaque image. On
 // mesure le vrai temps écoulé (performance.now) plutôt que le delta du
 // ticker, pour une vitesse identique quel que soit le rafraîchissement.
+// La démo ne s'anime que tant que le menu est affiché.
 let lastTime = performance.now();
 app.ticker.add(() => {
     const now = performance.now();
-    demo?.update((now - lastTime) / 1000);
+    if (menu.parent) {
+        demo?.update((now - lastTime) / 1000);
+    }
     lastTime = now;
 });
 /**
  * Met l'interface à l'échelle et la centre dans la fenêtre.
  *
  * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
- * de conception (1280x720) dans la fenêtre, puis on décale le menu pour le
- * centrer. L'interface reste ainsi complète et proportionnée, quelle que
- * soit la résolution ou le format de la fenêtre.
+ * de conception (1280x720) dans la fenêtre, puis on décale le menu courant
+ * pour le centrer. L'interface reste ainsi complète et proportionnée,
+ * quelle que soit la résolution ou le format de la fenêtre.
  */
 const layout = () => {
     const { width, height } = app.screen;

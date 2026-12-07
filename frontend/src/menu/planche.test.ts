@@ -103,6 +103,7 @@ describe('firstContentCell', () => {
     const data = makeRgba(6, 6, 255, 255, 255, 255);
     const boxes = detectPixels(6, 6, data, { cols: 3, rows: 1, pad: 0 });
     expect(firstContentCell(boxes, 6, 6, 3, 1, 0)).toBe(0);
+  });
 
   it('applique la grille par défaut de la planche (3 x 5 = 15 cases)', () => {
     // Sans options : 3 colonnes x 5 lignes, la grille réelle du menu.

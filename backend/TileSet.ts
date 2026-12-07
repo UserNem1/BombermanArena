@@ -2,9 +2,9 @@ import { Tile } from "./Tile";
 
 export class TileSet {
   tiles: Tile[] = [
-    new Tile("floor", true, false),
-    new Tile("wall", false, false),
-    new Tile("rock", false, true),
+    new Tile("floor", true, false, false),
+    new Tile("wall", false, false, true),
+    new Tile("rock", false, true, true),
   ];
 
   get_tile(id: string): Tile {

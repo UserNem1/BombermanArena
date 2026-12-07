@@ -23,5 +23,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "auto",
     "skipLibCheck": true
-  }
+  },
+  "include": ["electron/**/*.ts", "src/main.ts", "src/menu/renderer.ts"],
+  "exclude": ["**/*.test.ts", "src/menu/screens/WaitingMenu.ts"]
 }
