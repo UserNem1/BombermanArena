@@ -92,21 +92,23 @@ app.ticker.add(() => {
 /**
  * Met l'interface à l'échelle et la centre dans la fenêtre.
  *
- * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
- * de conception (1280x720) dans la fenêtre, puis on décale le menu courant
- * pour le centrer. L'interface reste ainsi complète et proportionnée,
- * quelle que soit la résolution ou le format de la fenêtre.
+ * On calcule le plus grand facteur d'échelle qui remplit toute la fenêtre
+ * avec l'espace de conception (1280x720). Le menu entier — fond, personnage,
+ * titre et boutons — est ainsi agrandi et recadré de la même façon : plus
+ * de bandes noires, et tous les éléments restent alignés les uns avec les
+ * autres. Le centrage peut sortir légèrement de l'écran sur un format très
+ * différent de 16:9, mais le contenu important reste au centre.
  */
 const layout = () => {
     const { width, height } = app.screen;
-    const scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+    const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
     const offsetX = (width - DESIGN_WIDTH * scale) / 2;
     const offsetY = (height - DESIGN_HEIGHT * scale) / 2;
     menu.scale.set(scale);
     menu.position.set(offsetX, offsetY);
-    // Le fond est agrandi pour couvrir toute la fenêtre, sans bandes noires.
-    // La zone est exprimée dans le repère du menu et déborde donc de l'espace
-    // de conception quand le format n'est pas 16:9 : l'image est recadrée
+    // Le fond couvre toute la fenêtre, sans bandes noires. La zone est
+    // exprimée dans le repère du menu et déborde donc de l'espace de
+    // conception quand le format n'est pas 16:9 : l'image est recadrée
     // centrée. Le personnage, qui vit dans le repère du fond, garde la même
     // position par rapport aux murs du décor.
     menu.coverBackdrop(-offsetX / scale, -offsetY / scale, width / scale, height / scale);
