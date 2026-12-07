@@ -50,7 +50,14 @@ app.whenReady().then(() => {
     (event: { sender: unknown }, width: number, height: number) => {
       if (!Number.isFinite(width) || !Number.isFinite(height)) return;
       const win = BrowserWindow.fromWebContents(event.sender);
-      win?.setContentSize(Math.round(width), Math.round(height));
+      if (!win) return;
+
+      // Sous Windows, redimensionner une fenêtre maximisée la minimise au
+      // lieu de la redimensionner : on repasse d'abord en mode normal.
+      if (win.isMinimized()) win.restore();
+      if (win.isMaximized()) win.unmaximize();
+
+      win.setContentSize(Math.round(width), Math.round(height));
     },
   );
 
