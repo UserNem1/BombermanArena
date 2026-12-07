@@ -1,18 +1,25 @@
 /**
  * Point d'entrée du renderer : démarrage de l'application et câblage.
  *
- * Initialise PixiJS, affiche le menu principal et envoie directement vers
- * `game.html` lorsque le joueur choisit JOUER. L'interface du menu est
+ * Initialise PixiJS, crée les écrans (menu, options et leurs sous-écrans),
+ * applique les réglages persistés et affiche le menu principal. Le bouton
+ * JOUER envoie directement vers `game.html`. L'interface du menu est
  * dessinée dans un espace de conception de 1280x720, mis à l'échelle et
- * centrée pour s'adapter à la fenêtre.
+ * centré pour s'adapter à la fenêtre.
  *
  * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
  * dans des modules testables (`design`, `screens`, `components`).
  */
-import { Application, Assets, Container } from 'pixi.js';
+import { Application, Assets } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
+import { Options } from './screens/Options.js';
+import { applyDisplaySettings, browserDisplay, DisplaySettings, } from './screens/DisplaySettings.js';
+import { SoundSettings } from './screens/SoundSettings.js';
+import { ControlsSettings } from './screens/ControlsSettings.js';
+import { loadSettings } from '../settings.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
+import { Navigation } from './Navigation.js';
 /** Application PixiJS : contient le renderer, le stage et la boucle de rendu. */
 const app = new Application();
 /**
@@ -20,59 +27,94 @@ const app = new Application();
  *
  * - `resizeTo: window` : le canvas s'adapte à la taille de la fenêtre.
  * - `autoDensity` / `resolution` : rendu net sur les écrans HiDPI.
- * - `background` : fond neutre derrière l'image du menu.
+ * - `background` : fond uni du menu.
  */
 await app.init({
     resizeTo: window,
     autoDensity: true,
     resolution: window.devicePixelRatio || 1,
     antialias: true,
-    background: '#000000',
+    background: '#140f2e',
 });
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
+// Réglages persistés (localStorage), appliqués dès le démarrage : la
+// résolution et le mode plein écran sont ainsi respectés sans passer par
+// l'écran des options.
+const settings = loadSettings();
+applyDisplaySettings(settings, browserDisplay);
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
-// casser l'écran : on journalise et le canvas garde son fond neutre.
-// Le fichier est sous `public/assets` : Electron charge `index.html`
-// directement depuis `frontend/`, donc le chemin doit inclure `public/`.
+// casser l'écran : on journalise et Menu retombe sur la grille par défaut.
 let background = null;
 try {
-    background = await Assets.load('public/assets/menu-background.png');
+    background = await Assets.load('assets/menu-background.png');
 }
 catch (error) {
     console.error('[renderer] chargement du fond du menu impossible :', error);
 }
-// Le bouton JOUER ouvre le jeu directement, sans passer par le lobby.
-const menu = new Menu(background ?? undefined, startGame);
-app.stage.addChild(menu);
+// Écrans créés à l'avance, puis un seul est monté sur la scène à la fois.
+const menu = new Menu(background ?? undefined, startGame, showOptions);
+const options = new Options({
+    onDisplay: showDisplay,
+    onSound: showSound,
+    onControls: showControls,
+    onBack: showMenu,
+});
+const display = new DisplaySettings({
+    settings,
+    env: browserDisplay,
+    onBack: showOptions,
+});
+const sound = new SoundSettings({ settings, onBack: showOptions });
+const controls = new ControlsSettings({ settings, onBack: showOptions });
+/** Écran actuellement affiché. */
+let current = menu;
+app.stage.addChild(current);
+/** Navigation clavier, créée après les écrans (voir plus bas). */
+let navigation = null;
+/**
+ * Remplace l'écran affiché : démonte l'ancien et monte le nouveau.
+ */
+const showScreen = (next) => {
+    app.stage.removeChild(current);
+    current = next;
+    app.stage.addChild(current);
+    navigation?.reset();
+    layout();
+};
+/** Bascule vers la page des options. */
+function showOptions() {
+    showScreen(options);
+}
+/** Bascule vers les réglages d'affichage. */
+function showDisplay() {
+    showScreen(display);
+}
+/** Bascule vers les réglages sonores. */
+function showSound() {
+    showScreen(sound);
+}
+/** Bascule vers les réglages de commandes. */
+function showControls() {
+    showScreen(controls);
+}
+/** Bascule vers le menu principal. */
+function showMenu() {
+    showScreen(menu);
+}
+/** Le bouton JOUER ouvre le jeu directement, sans passer par le lobby. */
 function startGame() {
     window.location.href = './game.html';
 }
 // Démonstration animée (test) : le personnage traverse l'écran, saute
-// puis disparaît, en boucle. La taille se règle dans
-// AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
-//
-// Le personnage est placé DANS le fond, dans le repère de l'image
-// (1920x1080) : quand la fenêtre change de taille, il reste ainsi à la
-// même position par rapport aux murs du décor. Sans fond, il reste dans
-// l'espace de conception (1280x720), sous le texte.
+// puis disparaît, en boucle. Le sprite est inséré en dessous du texte
+// (index 1). La taille se règle dans AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
 // Un échec de chargement ne doit pas casser le menu entier : on
 // journalise l'erreur et on continue sans la démo.
 let demo = null;
 try {
     demo = await AnimationPersonnageMenu.load('public/assets/spriteBombermanNormal.png');
-    if (background) {
-        const charWrapper = new Container();
-        charWrapper.scale.set(background.width / DESIGN_WIDTH, background.height / DESIGN_HEIGHT);
-        // Le fond a une ancre au centre : on ramène le personnage dans le
-        // coin haut-gauche de l'image.
-        charWrapper.position.set(-background.width / 2, -background.height / 2);
-        charWrapper.addChild(demo);
-        menu.addToBackdrop(charWrapper);
-    }
-    else {
-        menu.addChildAt(demo, 1);
-    }
+    menu.addChildAt(demo, 1);
 }
 catch (error) {
     console.error('[renderer] chargement du perso impossible :', error);
@@ -92,27 +134,19 @@ app.ticker.add(() => {
 /**
  * Met l'interface à l'échelle et la centre dans la fenêtre.
  *
- * On calcule le plus grand facteur d'échelle qui remplit toute la fenêtre
- * avec l'espace de conception (1280x720). Le menu entier — fond, personnage,
- * titre et boutons — est ainsi agrandi et recadré de la même façon : plus
- * de bandes noires, et tous les éléments restent alignés les uns avec les
- * autres. Le centrage peut sortir légèrement de l'écran sur un format très
- * différent de 16:9, mais le contenu important reste au centre.
+ * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
+ * de conception (1280x720) dans la fenêtre, puis on décale l'écran courant
+ * pour le centrer. L'interface reste ainsi complète et proportionnée,
+ * quelle que soit la résolution ou le format de la fenêtre.
  */
 const layout = () => {
     const { width, height } = app.screen;
-    const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
-    const offsetX = (width - DESIGN_WIDTH * scale) / 2;
-    const offsetY = (height - DESIGN_HEIGHT * scale) / 2;
-    menu.scale.set(scale);
-    menu.position.set(offsetX, offsetY);
-    // Le fond couvre toute la fenêtre, sans bandes noires. La zone est
-    // exprimée dans le repère du menu et déborde donc de l'espace de
-    // conception quand le format n'est pas 16:9 : l'image est recadrée
-    // centrée. Le personnage, qui vit dans le repère du fond, garde la même
-    // position par rapport aux murs du décor.
-    menu.coverBackdrop(-offsetX / scale, -offsetY / scale, width / scale, height / scale);
+    const scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+    current.scale.set(scale);
+    current.position.set((width - DESIGN_WIDTH * scale) / 2, (height - DESIGN_HEIGHT * scale) / 2);
 };
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.
 app.renderer.on('resize', layout);
 layout();
+// Navigation clavier : Tab/Entrée pilotent les boutons de l'écran affiché.
+navigation = new Navigation(app, () => current);

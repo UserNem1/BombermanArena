@@ -17,9 +17,10 @@ export declare class Menu extends Container {
     private readonly backdrop?;
     /**
      * @param background Image de fond du menu (1920x1080), si disponible.
-     * @param onPlay Action déclenchée par le bouton JOUER.
+     * @param onPlay     Action déclenchée par le bouton JOUER.
+     * @param onOptions  Action déclenchée par le bouton OPTIONS.
      */
-    constructor(background?: Texture, onPlay?: () => void);
+    constructor(background?: Texture, onPlay?: () => void, onOptions?: () => void);
     /**
      * Redimensionne le fond pour couvrir toute la zone visible de l'écran.
      * La zone est exprimée dans le repère du menu (espace de conception) :

@@ -40,6 +40,13 @@ const createWindow = () => {
  */
 app.whenReady().then(() => {
     ipcMain.handle('ping', () => 'pong');
+    // Redimensionnement demandé par l'écran d'affichage des options.
+    ipcMain.on('bomberman:set-size', (event, width, height) => {
+        if (!Number.isFinite(width) || !Number.isFinite(height))
+            return;
+        const win = BrowserWindow.fromWebContents(event.sender);
+        win?.setContentSize(Math.round(width), Math.round(height));
+    });
     createWindow();
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {

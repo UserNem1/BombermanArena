@@ -43,6 +43,17 @@ const createWindow = () => {
  */
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
+
+  // Redimensionnement demandé par l'écran d'affichage des options.
+  ipcMain.on(
+    'bomberman:set-size',
+    (event: { sender: unknown }, width: number, height: number) => {
+      if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+      const win = BrowserWindow.fromWebContents(event.sender);
+      win?.setContentSize(Math.round(width), Math.round(height));
+    },
+  );
+
   createWindow();
 
   app.on('activate', () => {

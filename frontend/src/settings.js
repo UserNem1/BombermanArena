@@ -1,0 +1,169 @@
+/**
+ * Réglages du jeu et leur persistance.
+ *
+ * Les réglages sont stockés en frontal dans le `localStorage` du renderer :
+ * aucune donnée ne part sur le réseau, aucune clé backend n'est nécessaire.
+ * La structure est versionnée (`SETTINGS_STORAGE_KEY`) : si le format
+ * change, une version différente invalide simplement les anciennes valeurs.
+ *
+ * Toute valeur relue depuis le disque passe par `normalizeSettings`, qui
+ * ignore ce qu'il ne connaît pas et remet le reste dans ses bornes : un
+ * réglage corrompu ou un champ abandonné par une version antérieure ne
+ * peuvent pas casser le lancement du jeu.
+ */
+import { CONTROL_DEFINITIONS, DEFAULT_CONTROLS } from './controls.js';
+/** Résolution par défaut, utilisée quand aucune n'a été enregistrée. */
+const RESOLUTION_1280 = {
+    id: '1280x720',
+    width: 1280,
+    height: 720,
+    label: '1280 x 720',
+};
+/** Résolutions proposées, dans l'ordre de passage du bouton. */
+export const RESOLUTIONS = [
+    RESOLUTION_1280,
+    { id: '1600x900', width: 1600, height: 900, label: '1600 x 900' },
+    { id: '1920x1080', width: 1920, height: 1080, label: '1920 x 1080' },
+];
+/** Résolution de repli (première de la liste). */
+export const DEFAULT_RESOLUTION = RESOLUTION_1280;
+/** Clé d'entrée du `localStorage`. */
+export const SETTINGS_STORAGE_KEY = 'bomberman.settings.v1';
+/** Valeurs de départ, utilisées quand rien n'a encore été enregistré. */
+export const DEFAULT_SETTINGS = {
+    display: { resolution: DEFAULT_RESOLUTION.id, fullscreen: false },
+    sound: { music: 1, sfx: 1 },
+    controls: { ...DEFAULT_CONTROLS },
+};
+/** Copie profonde des réglages, pour ne jamais modifier une table partagée. */
+export function cloneSettings(settings) {
+    return {
+        display: { ...settings.display },
+        sound: { ...settings.sound },
+        controls: { ...settings.controls },
+    };
+}
+/** Renvoie la résolution d'identifiant `id`, si elle fait partie des choix. */
+export function findResolution(id) {
+    return RESOLUTIONS.find((resolution) => resolution.id === id);
+}
+/**
+ * Renvoie l'identifiant de la résolution suivante, en revenant au début
+ * après la dernière. Un identifiant inconnu redémarre depuis la définition.
+ *
+ * @param id Identifiant de la résolution courante.
+ */
+export function nextResolutionId(id) {
+    const index = RESOLUTIONS.findIndex((resolution) => resolution.id === id);
+    const start = index < 0 ? 0 : index;
+    const next = RESOLUTIONS[(start + 1) % RESOLUTIONS.length];
+    return (next ?? DEFAULT_RESOLUTION).id;
+}
+/** Renvoie un objet de type record si `value` en est un, sinon undefined. */
+function asRecord(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return undefined;
+    }
+    return value;
+}
+/** Ramène une valeur dans [0, 1] ; toute autre chose vaut `fallback`. */
+function toRatio(value, fallback) {
+    if (typeof value !== 'number' || !Number.isFinite(value))
+        return fallback;
+    return Math.max(0, Math.min(1, value));
+}
+/**
+ * Valide une table de réglages relue (JSON) et complète ce qui manque.
+ *
+ * @param raw Valeur déserialisée, de n'importe quelle forme.
+ * @returns Des réglages toujours utilisables : chaque champ inconnu ou
+ *          invalide est remplacé par sa valeur par défaut.
+ */
+export function normalizeSettings(raw) {
+    const data = asRecord(raw) ?? {};
+    const display = asRecord(data.display) ?? {};
+    const sound = asRecord(data.sound) ?? {};
+    const controls = asRecord(data.controls) ?? {};
+    const resolution = typeof display.resolution === 'string' &&
+        findResolution(display.resolution) !== undefined
+        ? display.resolution
+        : DEFAULT_SETTINGS.display.resolution;
+    const controlBindings = {};
+    for (const definition of CONTROL_DEFINITIONS) {
+        const stored = controls[definition.id];
+        controlBindings[definition.id] =
+            typeof stored === 'string' && stored.length > 0
+                ? stored
+                : DEFAULT_CONTROLS[definition.id];
+    }
+    return {
+        display: {
+            resolution,
+            fullscreen: typeof display.fullscreen === 'boolean'
+                ? display.fullscreen
+                : DEFAULT_SETTINGS.display.fullscreen,
+        },
+        sound: {
+            music: toRatio(sound.music, DEFAULT_SETTINGS.sound.music),
+            sfx: toRatio(sound.sfx, DEFAULT_SETTINGS.sound.sfx),
+        },
+        controls: controlBindings,
+    };
+}
+/**
+ * Repère le `localStorage` du renderer.
+ *
+ * On ne touche jamais à `window` à l'importation du module (sinon les tests
+ * Node échoueraient), et le stockage peut être indisponible (navigation
+ * privée, quotas) : dans ce cas, les réglages valent simplement défaut.
+ */
+function defaultStorage() {
+    try {
+        if (typeof window === 'undefined')
+            return null;
+        return window.localStorage;
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Lit les réglages persistés.
+ *
+ * @param storage Stockage à lire ; par défaut le `localStorage` du renderer.
+ * @returns Les réglages normalisés, ou leurs valeurs par défaut si rien
+ *          n'est enregistré ou si le stockage est illisible.
+ */
+export function loadSettings(storage) {
+    const target = storage === undefined ? defaultStorage() : storage;
+    if (!target)
+        return cloneSettings(DEFAULT_SETTINGS);
+    try {
+        const stored = target.getItem(SETTINGS_STORAGE_KEY);
+        if (stored === null)
+            return cloneSettings(DEFAULT_SETTINGS);
+        return normalizeSettings(JSON.parse(stored));
+    }
+    catch {
+        return cloneSettings(DEFAULT_SETTINGS);
+    }
+}
+/**
+ * Enregistre les réglages.
+ *
+ * @param settings Réglages à écrire (jamais modifiés).
+ * @param storage  Stockage cible ; par défaut le `localStorage` du renderer.
+ * @returns True si les réglages ont bien été écrits.
+ */
+export function saveSettings(settings, storage) {
+    const target = storage === undefined ? defaultStorage() : storage;
+    if (!target)
+        return false;
+    try {
+        target.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
