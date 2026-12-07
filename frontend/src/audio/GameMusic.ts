@@ -37,11 +37,17 @@ export function musicFor(state: MusicState): MusicTrack {
   return state.alivePlayers === DUEL_ALIVE_PLAYERS ? 'duel' : 'fight';
 }
 
-/** Fichiers audio, relatifs à la page HTML (dossier `public/assets`). */
+/**
+ * Fichiers audio, relatifs à la page HTML.
+ *
+ * Electron charge `frontend/index.html` directement : le dossier `public/`
+ * n'est pas servi à la racine comme avec un serveur de développement, donc
+ * le chemin doit inclure `public/` (comme les sprites du jeu).
+ */
 const SOURCES: Record<MusicTrack, string> = {
-  menu: 'assets/music_menu.ogg',
-  fight: 'assets/music_fight.ogg',
-  duel: 'assets/music_1vs1.ogg',
+  menu: 'public/assets/music_menu.ogg',
+  fight: 'public/assets/music_fight.ogg',
+  duel: 'public/assets/music_1vs1.ogg',
 };
 
 /** Pilote les trois pistes et garantit qu'une seule joue à la fois. */

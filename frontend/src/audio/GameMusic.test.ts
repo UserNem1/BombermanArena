@@ -65,35 +65,35 @@ describe('GameMusic', () => {
     music.showMenu();
 
     expect(music.track).toBe('menu');
-    expect([...audios.keys()]).toEqual(['assets/music_menu.ogg']);
+    expect([...audios.keys()]).toEqual(['public/assets/music_menu.ogg']);
     expect(createAudio).toHaveBeenCalledTimes(1);
   });
 
   it('remplace la musique du menu par la musique de combat au début de la partie', () => {
     const { music, audios } = makeDirector();
     music.showMenu();
-    const menu = audios.get('assets/music_menu.ogg')!;
+    const menu = audios.get('public/assets/music_menu.ogg')!;
 
     music.startGame(4);
 
     expect(menu.pause).toHaveBeenCalledTimes(1);
-    expect(audios.get('assets/music_fight.ogg')!.play).toHaveBeenCalledTimes(1);
+    expect(audios.get('public/assets/music_fight.ogg')!.play).toHaveBeenCalledTimes(1);
     expect(music.track).toBe('fight');
   });
 
   it('passe en 1 vs 1 quand il reste 2 joueurs, puis revient au menu', () => {
     const { music, audios } = makeDirector();
     music.startGame(3);
-    const fight = audios.get('assets/music_fight.ogg')!;
+    const fight = audios.get('public/assets/music_fight.ogg')!;
 
     music.setAlivePlayers(2);
     expect(fight.pause).toHaveBeenCalledTimes(1);
-    expect(audios.get('assets/music_1vs1.ogg')!.play).toHaveBeenCalledTimes(1);
+    expect(audios.get('public/assets/music_1vs1.ogg')!.play).toHaveBeenCalledTimes(1);
     expect(music.track).toBe('duel');
 
     music.setAlivePlayers(1);
-    expect(audios.get('assets/music_1vs1.ogg')!.pause).toHaveBeenCalledTimes(1);
-    expect(audios.get('assets/music_menu.ogg')!.play).toHaveBeenCalledTimes(1);
+    expect(audios.get('public/assets/music_1vs1.ogg')!.pause).toHaveBeenCalledTimes(1);
+    expect(audios.get('public/assets/music_menu.ogg')!.play).toHaveBeenCalledTimes(1);
     expect(music.track).toBe('menu');
   });
 
@@ -109,7 +109,7 @@ describe('GameMusic', () => {
   it('ne relance pas la lecture quand la piste ne change pas', () => {
     const { music, audios } = makeDirector();
     music.startGame(4);
-    const fight = audios.get('assets/music_fight.ogg')!;
+    const fight = audios.get('public/assets/music_fight.ogg')!;
 
     music.startGame(3);
     music.setAlivePlayers(4);
