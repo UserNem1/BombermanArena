@@ -19,6 +19,7 @@ import {
   applyDisplaySettings,
   browserDisplay,
   DisplaySettings,
+  screenResolutions,
 } from './screens/DisplaySettings.js';
 import { SoundSettings } from './screens/SoundSettings.js';
 import { ControlsSettings } from './screens/ControlsSettings.js';
@@ -51,7 +52,8 @@ document.body.appendChild(app.canvas);
 // résolution et le mode plein écran sont ainsi respectés sans passer par
 // l'écran des options.
 const settings = loadSettings();
-applyDisplaySettings(settings, browserDisplay);
+const availableResolutions = screenResolutions();
+applyDisplaySettings(settings, browserDisplay, availableResolutions);
 
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
 // casser l'écran : on journalise et Menu retombe sur la grille par défaut.
@@ -74,6 +76,7 @@ const display = new DisplaySettings({
   settings,
   env: browserDisplay,
   onBack: showOptions,
+  resolutions: availableResolutions,
 });
 const sound = new SoundSettings({ settings, onBack: showOptions });
 const controls = new ControlsSettings({ settings, onBack: showOptions });

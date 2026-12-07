@@ -14,7 +14,7 @@ import { Container, Text, TextStyle } from 'pixi.js';
 import { Button } from '../components/Button.js';
 import { Grid } from '../components/Grid.js';
 import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, titleStyle } from '../design.js';
-import { DEFAULT_RESOLUTION, nextResolutionId, RESOLUTIONS, saveSettings, } from '../../settings.js';
+import { DEFAULT_RESOLUTION, nextResolutionId, resolutionsForScreen, RESOLUTIONS, saveSettings, } from '../../settings.js';
 /** Couleur du titre et du contour (tokens du menu). */
 const TITLE_COLOR = COLORS.accent;
 const TITLE_STROKE = '#0b2545';
@@ -62,13 +62,30 @@ export const browserDisplay = {
     },
 };
 /**
+ * Résolutions qui tiennent sur l'écran courant.
+ *
+ * Hors navigateur (tests Node), on renvoie le catalogue complet : aucun
+ * `window.screen` n'est disponible pour filtrer.
+ */
+export function screenResolutions() {
+    if (typeof window === 'undefined')
+        return RESOLUTIONS;
+    return resolutionsForScreen(window.screen.availWidth, window.screen.availHeight);
+}
+/**
  * Applique les réglages d'affichage à l'environnement (au démarrage).
  *
- * @param settings Réglages enregistrés/normalisés.
- * @param env      Environnement d'affichage (navigateur en production).
+ * Si la résolution enregistrée ne fait pas partie des choix disponibles
+ * (écran devenu trop petit, ancienne valeur), on retombe sur la plus grande
+ * résolution qui tient à l'écran.
+ *
+ * @param settings    Réglages enregistrés/normalisés.
+ * @param env         Environnement d'affichage (navigateur en production).
+ * @param resolutions Résolutions autorisées (par défaut le catalogue complet).
  */
-export function applyDisplaySettings(settings, env) {
-    const resolution = RESOLUTIONS.find((r) => r.id === settings.display.resolution) ?? DEFAULT_RESOLUTION;
+export function applyDisplaySettings(settings, env, resolutions = RESOLUTIONS) {
+    const fallback = resolutions[resolutions.length - 1] ?? DEFAULT_RESOLUTION;
+    const resolution = resolutions.find((r) => r.id === settings.display.resolution) ?? fallback;
     env.resize(resolution.width, resolution.height);
     env.setFullscreen(settings.display.fullscreen);
 }
@@ -76,9 +93,17 @@ export class DisplaySettings extends Container {
     options;
     fullscreenButton;
     resolutionButton;
+    resolutions;
     constructor(options) {
         super();
         this.options = options;
+        this.resolutions = options.resolutions ?? screenResolutions();
+        // Une résolution enregistrée sur un écran plus grand peut ne plus tenir :
+        // on la remplace tout de suite par la plus grande disponible.
+        if (!this.resolutions.some((r) => r.id === options.settings.display.resolution)) {
+            options.settings.display.resolution = this.fallbackResolution().id;
+            this.persist();
+        }
         this.addChild(new Grid());
         const title = new Text({
             text: 'AFFICHAGE',
@@ -118,20 +143,24 @@ export class DisplaySettings extends Container {
     }
     /** Passe à la résolution suivante, l'applique et enregistre. */
     cycleResolution() {
-        this.options.settings.display.resolution = nextResolutionId(this.options.settings.display.resolution);
+        this.options.settings.display.resolution = nextResolutionId(this.options.settings.display.resolution, this.resolutions);
         this.persist();
-        applyDisplaySettings(this.options.settings, this.options.env);
+        applyDisplaySettings(this.options.settings, this.options.env, this.resolutions);
         this.refresh();
     }
     /** Enregistre les réglages courants. */
     persist() {
         saveSettings(this.options.settings, this.options.storage);
     }
+    /** Plus grande résolution disponible (celle qui tient le mieux à l'écran). */
+    fallbackResolution() {
+        return this.resolutions[this.resolutions.length - 1] ?? DEFAULT_RESOLUTION;
+    }
     /** Met à jour les libellés des boutons avec les valeurs courantes. */
     refresh() {
         const { display } = this.options.settings;
         this.fullscreenButton.setLabel(display.fullscreen ? 'OUI' : 'NON');
-        const resolution = RESOLUTIONS.find((r) => r.id === display.resolution) ?? DEFAULT_RESOLUTION;
+        const resolution = this.resolutions.find((r) => r.id === display.resolution) ?? this.fallbackResolution();
         this.resolutionButton.setLabel(resolution.label);
     }
 }

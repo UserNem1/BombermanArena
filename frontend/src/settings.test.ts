@@ -11,6 +11,7 @@ import {
   loadSettings,
   nextResolutionId,
   normalizeSettings,
+  resolutionsForScreen,
   saveSettings,
   type SettingsStorage,
 } from './settings.js';
@@ -57,11 +58,32 @@ describe('nextResolutionId', () => {
   it('passe à la suivante puis boucle', () => {
     expect(nextResolutionId('1280x720')).toBe('1600x900');
     expect(nextResolutionId('1600x900')).toBe('1920x1080');
-    expect(nextResolutionId('1920x1080')).toBe('1280x720');
+    expect(nextResolutionId('1920x1080')).toBe('960x540');
   });
 
   it('repart de la première résolution pour un identifiant inconnu', () => {
-    expect(nextResolutionId('inconnu')).toBe('1600x900');
+    expect(nextResolutionId('inconnu')).toBe('960x540');
+  });
+
+  it('parcourt une liste restreinte', () => {
+    const fitting = resolutionsForScreen(1920, 1080);
+    expect(nextResolutionId('1152x648', fitting)).toBe('1280x720');
+    expect(nextResolutionId('1600x900', fitting)).toBe('960x540');
+  });
+});
+
+describe('resolutionsForScreen', () => {
+  it('ne garde que les résolutions qui tiennent à l’écran', () => {
+    const fitting = resolutionsForScreen(1536, 816).map((r) => r.id);
+    expect(fitting).toEqual(['960x540', '1024x576', '1152x648', '1280x720']);
+  });
+
+  it('garde toujours au moins la plus petite résolution', () => {
+    expect(resolutionsForScreen(640, 480).map((r) => r.id)).toEqual(['960x540']);
+  });
+
+  it('renvoie le catalogue complet sans taille d’écran valide', () => {
+    expect(resolutionsForScreen(Number.NaN, Number.NaN)).toHaveLength(6);
   });
 });
 

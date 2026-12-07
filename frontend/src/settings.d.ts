@@ -23,10 +23,22 @@ export interface Resolution {
     /** Libellé affiché sur le bouton. */
     readonly label: string;
 }
-/** Résolutions proposées, dans l'ordre de passage du bouton. */
+/** Résolutions proposées, de la plus petite à la plus grande (16:9). */
 export declare const RESOLUTIONS: readonly Resolution[];
 /** Résolution de repli (première de la liste). */
 export declare const DEFAULT_RESOLUTION: Resolution;
+/**
+ * Renvoie les résolutions du catalogue qui tiennent sur un écran donné.
+ *
+ * La comparaison inclut une marge pour l'encadrement de la fenêtre : une
+ * résolution de contenu 1280x720 occupe environ 1295x784 à l'écran. On garde
+ * toujours au moins la plus petite résolution, même sur un écran plus petit
+ * qu'elle : le rendu PixiJS s'adapte de toute façon à la taille disponible.
+ *
+ * @param screenWidth  Largeur disponible de l'écran, en pixels.
+ * @param screenHeight Hauteur disponible de l'écran, en pixels.
+ */
+export declare function resolutionsForScreen(screenWidth: number, screenHeight: number): readonly Resolution[];
 /** Clé d'entrée du `localStorage`. */
 export declare const SETTINGS_STORAGE_KEY = "bomberman.settings.v1";
 /** Réglages de la catégorie « Affichage ». */
@@ -62,11 +74,12 @@ export declare function cloneSettings(settings: Settings): Settings;
 export declare function findResolution(id: string): Resolution | undefined;
 /**
  * Renvoie l'identifiant de la résolution suivante, en revenant au début
- * après la dernière. Un identifiant inconnu redémarre depuis la définition.
+ * après la dernière. Un identifiant inconnu redémarre depuis la première.
  *
- * @param id Identifiant de la résolution courante.
+ * @param id          Identifiant de la résolution courante.
+ * @param resolutions Liste parcourue (par défaut le catalogue complet).
  */
-export declare function nextResolutionId(id: string): string;
+export declare function nextResolutionId(id: string, resolutions?: readonly Resolution[]): string;
 /**
  * Valide une table de réglages relue (JSON) et complète ce qui manque.
  *

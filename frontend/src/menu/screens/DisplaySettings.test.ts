@@ -74,7 +74,12 @@ import {
   applyDisplaySettings,
   type DisplayEnvironment,
 } from './DisplaySettings.js';
-import { cloneSettings, DEFAULT_SETTINGS, type SettingsStorage } from '../../settings.js';
+import {
+  cloneSettings,
+  DEFAULT_SETTINGS,
+  resolutionsForScreen,
+  type SettingsStorage,
+} from '../../settings.js';
 
 function labelOf(button: Button): string {
   return (button as unknown as { caption: { text: string } }).caption.text;
@@ -154,6 +159,29 @@ describe('DisplaySettings', () => {
     expect(env.fullscreens).toEqual([true]);
     expect(labelOf(fullscreen)).toBe('OUI');
     expect(storage.getItem('bomberman.settings.v1')).toContain('"fullscreen":true');
+  });
+
+  it('se limite aux résolutions qui tiennent à l’écran', () => {
+    const env = makeEnv();
+    const storage = makeStore();
+    const settings = cloneSettings(DEFAULT_SETTINGS);
+    settings.display.resolution = '1920x1080';
+
+    const screen = new DisplaySettings({
+      settings,
+      env,
+      storage,
+      resolutions: resolutionsForScreen(1536, 816),
+      onBack: () => {},
+    });
+
+    const [, resolution] = buttons(screen);
+    expect(labelOf(resolution)).toBe('1280 x 720');
+    expect(settings.display.resolution).toBe('1280x720');
+
+    resolution.activate();
+    expect(env.resizes).toEqual([[960, 540]]);
+    expect(storage.getItem('bomberman.settings.v1')).toContain('960x540');
   });
 
   it('le bouton retour ramène aux options', () => {

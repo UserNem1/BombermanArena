@@ -14,7 +14,7 @@ import { Application, Assets } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
 import { Options } from './screens/Options.js';
-import { applyDisplaySettings, browserDisplay, DisplaySettings, } from './screens/DisplaySettings.js';
+import { applyDisplaySettings, browserDisplay, DisplaySettings, screenResolutions, } from './screens/DisplaySettings.js';
 import { SoundSettings } from './screens/SoundSettings.js';
 import { ControlsSettings } from './screens/ControlsSettings.js';
 import { loadSettings } from '../settings.js';
@@ -42,7 +42,8 @@ document.body.appendChild(app.canvas);
 // résolution et le mode plein écran sont ainsi respectés sans passer par
 // l'écran des options.
 const settings = loadSettings();
-applyDisplaySettings(settings, browserDisplay);
+const availableResolutions = screenResolutions();
+applyDisplaySettings(settings, browserDisplay, availableResolutions);
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
 // casser l'écran : on journalise et Menu retombe sur la grille par défaut.
 let background = null;
@@ -64,6 +65,7 @@ const display = new DisplaySettings({
     settings,
     env: browserDisplay,
     onBack: showOptions,
+    resolutions: availableResolutions,
 });
 const sound = new SoundSettings({ settings, onBack: showOptions });
 const controls = new ControlsSettings({ settings, onBack: showOptions });

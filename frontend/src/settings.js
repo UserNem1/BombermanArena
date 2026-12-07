@@ -19,14 +19,40 @@ const RESOLUTION_1280 = {
     height: 720,
     label: '1280 x 720',
 };
-/** Résolutions proposées, dans l'ordre de passage du bouton. */
+/** Résolutions proposées, de la plus petite à la plus grande (16:9). */
 export const RESOLUTIONS = [
+    { id: '960x540', width: 960, height: 540, label: '960 x 540' },
+    { id: '1024x576', width: 1024, height: 576, label: '1024 x 576' },
+    { id: '1152x648', width: 1152, height: 648, label: '1152 x 648' },
     RESOLUTION_1280,
     { id: '1600x900', width: 1600, height: 900, label: '1600 x 900' },
     { id: '1920x1080', width: 1920, height: 1080, label: '1920 x 1080' },
 ];
 /** Résolution de repli (première de la liste). */
 export const DEFAULT_RESOLUTION = RESOLUTION_1280;
+/** Marge (px) laissée à l'encadrement de la fenêtre (bordures + titre). */
+const WINDOW_FRAME_WIDTH = 32;
+const WINDOW_FRAME_HEIGHT = 80;
+/**
+ * Renvoie les résolutions du catalogue qui tiennent sur un écran donné.
+ *
+ * La comparaison inclut une marge pour l'encadrement de la fenêtre : une
+ * résolution de contenu 1280x720 occupe environ 1295x784 à l'écran. On garde
+ * toujours au moins la plus petite résolution, même sur un écran plus petit
+ * qu'elle : le rendu PixiJS s'adapte de toute façon à la taille disponible.
+ *
+ * @param screenWidth  Largeur disponible de l'écran, en pixels.
+ * @param screenHeight Hauteur disponible de l'écran, en pixels.
+ */
+export function resolutionsForScreen(screenWidth, screenHeight) {
+    if (!Number.isFinite(screenWidth) || !Number.isFinite(screenHeight)) {
+        return RESOLUTIONS;
+    }
+    const fitting = RESOLUTIONS.filter((resolution) => resolution.width + WINDOW_FRAME_WIDTH <= screenWidth &&
+        resolution.height + WINDOW_FRAME_HEIGHT <= screenHeight);
+    const smallest = RESOLUTIONS[0];
+    return fitting.length > 0 ? fitting : smallest ? [smallest] : [];
+}
 /** Clé d'entrée du `localStorage`. */
 export const SETTINGS_STORAGE_KEY = 'bomberman.settings.v1';
 /** Valeurs de départ, utilisées quand rien n'a encore été enregistré. */
@@ -49,14 +75,16 @@ export function findResolution(id) {
 }
 /**
  * Renvoie l'identifiant de la résolution suivante, en revenant au début
- * après la dernière. Un identifiant inconnu redémarre depuis la définition.
+ * après la dernière. Un identifiant inconnu redémarre depuis la première.
  *
- * @param id Identifiant de la résolution courante.
+ * @param id          Identifiant de la résolution courante.
+ * @param resolutions Liste parcourue (par défaut le catalogue complet).
  */
-export function nextResolutionId(id) {
-    const index = RESOLUTIONS.findIndex((resolution) => resolution.id === id);
-    const start = index < 0 ? 0 : index;
-    const next = RESOLUTIONS[(start + 1) % RESOLUTIONS.length];
+export function nextResolutionId(id, resolutions = RESOLUTIONS) {
+    if (resolutions.length === 0)
+        return DEFAULT_RESOLUTION.id;
+    const index = resolutions.findIndex((resolution) => resolution.id === id);
+    const next = index < 0 ? resolutions[0] : resolutions[(index + 1) % resolutions.length];
     return (next ?? DEFAULT_RESOLUTION).id;
 }
 /** Renvoie un objet de type record si `value` en est un, sinon undefined. */
