@@ -116,11 +116,17 @@ const layout = (): void => {
   menu.scale.set(scale);
   menu.position.set(offsetX, offsetY);
 
-  // Le fond reste dans l'espace de conception (1280x720) : il se réduit
-  // donc exactement comme les boutons, au lieu de recadrer pour remplir
-  // toute la fenêtre. Le personnage, qui vit dans le repère du fond, garde
-  // ainsi la même position par rapport aux murs du décor.
-  menu.coverBackdrop(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
+  // Le fond est agrandi pour couvrir toute la fenêtre, sans bandes noires.
+  // La zone est exprimée dans le repère du menu et déborde donc de l'espace
+  // de conception quand le format n'est pas 16:9 : l'image est recadrée
+  // centrée. Le personnage, qui vit dans le repère du fond, garde la même
+  // position par rapport aux murs du décor.
+  menu.coverBackdrop(
+    -offsetX / scale,
+    -offsetY / scale,
+    width / scale,
+    height / scale,
+  );
 };
 
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.
