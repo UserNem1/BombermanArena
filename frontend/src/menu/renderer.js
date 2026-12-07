@@ -1,11 +1,10 @@
 /**
  * Point d'entrée du renderer : démarrage de l'application et câblage.
  *
- * Initialise PixiJS, crée les écrans (menu, options et leurs sous-écrans),
- * applique les réglages persistés et affiche le menu principal. Le bouton
- * JOUER envoie directement vers `game.html`. L'interface du menu est
+ * Initialise PixiJS, affiche le menu principal et envoie directement vers
+ * `game.html` lorsque le joueur choisit JOUER. L'interface du menu est
  * dessinée dans un espace de conception de 1280x720, mis à l'échelle et
- * centré pour s'adapter à la fenêtre.
+ * centrée pour s'adapter à la fenêtre.
  *
  * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
  * dans des modules testables (`design`, `screens`, `components`).
@@ -13,13 +12,7 @@
 import { Application, Assets } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
-import { Options } from './screens/Options.js';
-import { applyDisplaySettings, browserDisplay, DisplaySettings, screenResolutions, } from './screens/DisplaySettings.js';
-import { SoundSettings } from './screens/SoundSettings.js';
-import { ControlsSettings } from './screens/ControlsSettings.js';
-import { loadSettings } from '../settings.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
-import { Navigation } from './Navigation.js';
 /** Application PixiJS : contient le renderer, le stage et la boucle de rendu. */
 const app = new Application();
 /**
@@ -38,12 +31,6 @@ await app.init({
 });
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
-// Réglages persistés (localStorage), appliqués dès le démarrage : la
-// résolution et le mode plein écran sont ainsi respectés sans passer par
-// l'écran des options.
-const settings = loadSettings();
-const availableResolutions = screenResolutions();
-applyDisplaySettings(settings, browserDisplay, availableResolutions);
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
 // casser l'écran : on journalise et Menu retombe sur la grille par défaut.
 let background = null;
@@ -53,58 +40,9 @@ try {
 catch (error) {
     console.error('[renderer] chargement du fond du menu impossible :', error);
 }
-// Écrans créés à l'avance, puis un seul est monté sur la scène à la fois.
-const menu = new Menu(background ?? undefined, startGame, showOptions);
-const options = new Options({
-    onDisplay: showDisplay,
-    onSound: showSound,
-    onControls: showControls,
-    onBack: showMenu,
-});
-const display = new DisplaySettings({
-    settings,
-    env: browserDisplay,
-    onBack: showOptions,
-    resolutions: availableResolutions,
-});
-const sound = new SoundSettings({ settings, onBack: showOptions });
-const controls = new ControlsSettings({ settings, onBack: showOptions });
-/** Écran actuellement affiché. */
-let current = menu;
-app.stage.addChild(current);
-/** Navigation clavier, créée après les écrans (voir plus bas). */
-let navigation = null;
-/**
- * Remplace l'écran affiché : démonte l'ancien et monte le nouveau.
- */
-const showScreen = (next) => {
-    app.stage.removeChild(current);
-    current = next;
-    app.stage.addChild(current);
-    navigation?.reset();
-    layout();
-};
-/** Bascule vers la page des options. */
-function showOptions() {
-    showScreen(options);
-}
-/** Bascule vers les réglages d'affichage. */
-function showDisplay() {
-    showScreen(display);
-}
-/** Bascule vers les réglages sonores. */
-function showSound() {
-    showScreen(sound);
-}
-/** Bascule vers les réglages de commandes. */
-function showControls() {
-    showScreen(controls);
-}
-/** Bascule vers le menu principal. */
-function showMenu() {
-    showScreen(menu);
-}
-/** Le bouton JOUER ouvre le jeu directement, sans passer par le lobby. */
+// Le bouton JOUER ouvre le jeu directement, sans passer par le lobby.
+const menu = new Menu(background ?? undefined, startGame);
+app.stage.addChild(menu);
 function startGame() {
     window.location.href = './game.html';
 }
@@ -137,18 +75,16 @@ app.ticker.add(() => {
  * Met l'interface à l'échelle et la centre dans la fenêtre.
  *
  * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
- * de conception (1280x720) dans la fenêtre, puis on décale l'écran courant
+ * de conception (1280x720) dans la fenêtre, puis on décale le menu courant
  * pour le centrer. L'interface reste ainsi complète et proportionnée,
  * quelle que soit la résolution ou le format de la fenêtre.
  */
 const layout = () => {
     const { width, height } = app.screen;
     const scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
-    current.scale.set(scale);
-    current.position.set((width - DESIGN_WIDTH * scale) / 2, (height - DESIGN_HEIGHT * scale) / 2);
+    menu.scale.set(scale);
+    menu.position.set((width - DESIGN_WIDTH * scale) / 2, (height - DESIGN_HEIGHT * scale) / 2);
 };
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.
 app.renderer.on('resize', layout);
 layout();
-// Navigation clavier : Tab/Entrée pilotent les boutons de l'écran affiché.
-navigation = new Navigation(app, () => current);

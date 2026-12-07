@@ -28,10 +28,9 @@ export class Menu extends Container {
     backdrop;
     /**
      * @param background Image de fond du menu (1920x1080), si disponible.
-     * @param onPlay     Action déclenchée par le bouton JOUER.
-     * @param onOptions  Action déclenchée par le bouton OPTIONS.
+     * @param onPlay Action déclenchée par le bouton JOUER.
      */
-    constructor(background, onPlay = () => { }, onOptions = () => { }) {
+    constructor(background, onPlay = () => { }) {
         super();
         // Décor de fond, ajouté en premier pour rester derrière le titre et
         // les boutons. Sans image, le canvas garde son fond neutre : pas de
@@ -63,7 +62,8 @@ export class Menu extends Container {
         // [texte, fonction] évite de répéter trois fois le même code.
         const entries = [
             ["JOUER", onPlay],
-            ["OPTIONS", onOptions],
+            // L'écran Options arrive sur une branche dédiée : simple trace ici.
+            ["OPTIONS", () => console.log("[menu] Options (à venir)")],
             ["QUITTER", () => window.close()],
         ];
         entries.forEach(([label, onClick], index) => {
