@@ -10,6 +10,9 @@ on:
     branches:
       - main
       - develop
+      # Permet de valider les PR empilées sur une branche de travail.
+      - 'feature/**'
+      - 'fix/**'
 
 jobs:
   validate:
@@ -26,14 +29,13 @@ jobs:
           echo "Branch: ${{ github.ref }}"
           echo "Commit: ${{ github.sha }}"
 
-  client:
-    name: Client build and tests
+  frontend:
+    name: Frontend build and tests
     runs-on: ubuntu-24.04
-    if: ${{ hashFiles('client/package.json') != '' }}
 
     defaults:
       run:
-        working-directory: client
+        working-directory: frontend
 
     steps:
       - name: Checkout repository
@@ -44,7 +46,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: client/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
