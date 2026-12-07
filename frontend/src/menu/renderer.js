@@ -9,7 +9,7 @@
  * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
  * dans des modules testables (`design`, `screens`, `components`).
  */
-import { Application, Assets } from 'pixi.js';
+import { Application, Assets, Container } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
@@ -49,14 +49,30 @@ function startGame() {
     window.location.href = './game.html';
 }
 // Démonstration animée (test) : le personnage traverse l'écran, saute
-// puis disparaît, en boucle. Le sprite est inséré en dessous du texte
-// (index 1). La taille se règle dans AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
+// puis disparaît, en boucle. La taille se règle dans
+// AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
+//
+// Le personnage est placé DANS le fond, dans le repère de l'image
+// (1920x1080) : quand la fenêtre change de taille, il reste ainsi à la
+// même position par rapport aux murs du décor. Sans fond, il reste dans
+// l'espace de conception (1280x720), sous le texte.
 // Un échec de chargement ne doit pas casser le menu entier : on
 // journalise l'erreur et on continue sans la démo.
 let demo = null;
 try {
     demo = await AnimationPersonnageMenu.load('public/assets/spriteBombermanNormal.png');
-    menu.addChildAt(demo, 1);
+    if (background) {
+        const charWrapper = new Container();
+        charWrapper.scale.set(background.width / DESIGN_WIDTH, background.height / DESIGN_HEIGHT);
+        // Le fond a une ancre au centre : on ramène le personnage dans le
+        // coin haut-gauche de l'image.
+        charWrapper.position.set(-background.width / 2, -background.height / 2);
+        charWrapper.addChild(demo);
+        menu.addToBackdrop(charWrapper);
+    }
+    else {
+        menu.addChildAt(demo, 1);
+    }
 }
 catch (error) {
     console.error('[renderer] chargement du perso impossible :', error);
@@ -88,9 +104,11 @@ const layout = () => {
     const offsetY = (height - DESIGN_HEIGHT * scale) / 2;
     menu.scale.set(scale);
     menu.position.set(offsetX, offsetY);
-    // Le fond couvre toute la fenêtre, y compris les marges hors de l'espace
-    // de conception quand le format n'est pas 16:9.
-    menu.coverBackdrop(-offsetX / scale, -offsetY / scale, width / scale, height / scale);
+    // Le fond reste dans l'espace de conception (1280x720) : il se réduit
+    // donc exactement comme les boutons, au lieu de recadrer pour remplir
+    // toute la fenêtre. Le personnage, qui vit dans le repère du fond, garde
+    // ainsi la même position par rapport aux murs du décor.
+    menu.coverBackdrop(0, 0, DESIGN_WIDTH, DESIGN_HEIGHT);
 };
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.
 app.renderer.on('resize', layout);
