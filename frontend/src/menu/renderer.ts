@@ -23,24 +23,26 @@ const app = new Application();
  *
  * - `resizeTo: window` : le canvas s'adapte à la taille de la fenêtre.
  * - `autoDensity` / `resolution` : rendu net sur les écrans HiDPI.
- * - `background` : fond uni du menu.
+ * - `background` : fond neutre derrière l'image du menu.
  */
 await app.init({
   resizeTo: window,
   autoDensity: true,
   resolution: window.devicePixelRatio || 1,
   antialias: true,
-  background: '#140f2e',
+  background: '#000000',
 });
 
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
 
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
-// casser l'écran : on journalise et Menu retombe sur la grille par défaut.
+// casser l'écran : on journalise et le canvas garde son fond neutre.
+// Le fichier est sous `public/assets` : Electron charge `index.html`
+// directement depuis `frontend/`, donc le chemin doit inclure `public/`.
 let background: Texture | null = null;
 try {
-  background = await Assets.load('assets/menu-background.png');
+  background = await Assets.load('public/assets/menu-background.png');
 } catch (error) {
   console.error('[renderer] chargement du fond du menu impossible :', error);
 }
@@ -90,10 +92,18 @@ app.ticker.add(() => {
 const layout = (): void => {
   const { width, height } = app.screen;
   const scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+  const offsetX = (width - DESIGN_WIDTH * scale) / 2;
+  const offsetY = (height - DESIGN_HEIGHT * scale) / 2;
   menu.scale.set(scale);
-  menu.position.set(
-    (width - DESIGN_WIDTH * scale) / 2,
-    (height - DESIGN_HEIGHT * scale) / 2,
+  menu.position.set(offsetX, offsetY);
+
+  // Le fond couvre toute la fenêtre, y compris les marges hors de l'espace
+  // de conception quand le format n'est pas 16:9.
+  menu.coverBackdrop(
+    -offsetX / scale,
+    -offsetY / scale,
+    width / scale,
+    height / scale,
   );
 };
 
