@@ -39,7 +39,9 @@ export class LobbyMock {
    * WebSocket ; ici c'est le premier joueur simulé.
    */
   get selfId(): string {
-    return this.makePlayer(this.names[0], 0).id;
+    return this.names[0]
+      ? this.makePlayer(this.names[0], 0).id
+      : 'player-1';
   }
 
   /**
@@ -81,7 +83,7 @@ export class LobbyMock {
     return {
       id: `mock-${index + 1}`,
       name,
-      characterId: CHARACTERS[index % CHARACTERS.length].id,
+      characterId: (CHARACTERS[index % CHARACTERS.length]?.id ?? 'perso-1'),
       ready: false,
     };
   }
