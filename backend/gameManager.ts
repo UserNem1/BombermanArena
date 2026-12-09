@@ -1,5 +1,6 @@
 import { WebSocket } from "ws";
 import { Bomb } from "./Bomb";
+import { rollBonus, type Bonus } from "./Bonus";
 import { Player, type Direction } from "./Player";
 import { TileMap, type TilePosition } from "./TileMap";
 import { TileSet } from "./TileSet";
@@ -8,12 +9,9 @@ export type ClientMessage = { type: string; data?: unknown };
 
 const TILE_SIZE = 32;
 const PLAYER_HITBOX_SIZE = 20;
-const PLAYER_SPEED = 180;
 const MAX_MOVEMENT_STEP = 2;
 const MAX_DELTA_MS = 50;
 const BOMB_TIMER_SECONDS = 3;
-const BOMB_RADIUS = 2;
-const MAX_BOMBS_PER_PLAYER = 1;
 
 interface TileMapSnapshot {
   width: number;
@@ -58,6 +56,7 @@ export class GameManager {
   private readonly players = new Map<string, Player>();
   private readonly movementDirections = new Map<string, Direction>();
   private readonly bombs = new Map<string, PlacedBomb>();
+  private readonly bonuses = new Map<string, Bonus>();
   private readonly tileSet = new TileSet();
   private readonly gridWidth = 21;
   private readonly gridHeight = 13;
@@ -71,6 +70,12 @@ export class GameManager {
   private gameState: "LOBBY" | "IN_GAME" = "LOBBY";
   private initialPlayerCount = 0;
   private gameMap = new TileMap(this.createMap());
+
+  /**
+   * @param random générateur dans [0, 1[ qui décide des bonus laissés par les
+   * murs détruits (injectable pour rendre les tests déterministes).
+   */
+  constructor(private readonly random: () => number = Math.random) {}
 
   connect(playerId: string, socket: WebSocket, nombre_joueurs: number): void {
     this.clients.set(playerId, socket);
@@ -280,13 +285,15 @@ export class GameManager {
   updateMovement(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
 
-    const distance = PLAYER_SPEED * (Math.min(deltaMs, MAX_DELTA_MS) / 1000);
-    const steps = Math.ceil(distance / MAX_MOVEMENT_STEP);
-    const stepDistance = distance / steps;
+    const seconds = Math.min(deltaMs, MAX_DELTA_MS) / 1000;
 
     for (const [playerId, direction] of this.movementDirections) {
       const player = this.players.get(playerId);
       if (!player) continue;
+
+      const distance = player.speed * seconds;
+      const steps = Math.ceil(distance / MAX_MOVEMENT_STEP);
+      const stepDistance = distance / steps;
 
       let moved = false;
       for (let step = 0; step < steps; step++) {
@@ -311,6 +318,7 @@ export class GameManager {
 
       if (moved) {
         this.broadcastPosition(player, true);
+        this.collectBonus(player);
       } else {
         this.movementDirections.delete(playerId);
         this.broadcastPosition(player, false);
@@ -341,7 +349,7 @@ export class GameManager {
     const ownBombs = [...this.bombs.values()].filter(
       ({ bomb }) => bomb.owner === player,
     ).length;
-    if (ownBombs >= MAX_BOMBS_PER_PLAYER) {
+    if (ownBombs >= player.maxBombs) {
       this.send(socket, "ERROR", { message: "Trop de bombes posées" });
       return;
     }
@@ -351,7 +359,7 @@ export class GameManager {
       position.x,
       position.y,
       BOMB_TIMER_SECONDS,
-      BOMB_RADIUS,
+      player.bombRange,
     );
     const timeout = setTimeout(() => this.detonate(key), bomb.timer * 1000);
     // Un minuteur de bombe ne doit pas empêcher le processus de s'arrêter.
@@ -404,8 +412,57 @@ export class GameManager {
       burnedTiles: [...burned.values()],
       destroyedTiles: destroyed,
     });
+    this.destroyBonusesOn(burned);
+    this.spawnBonusesOn(destroyed);
     this.eliminatePlayersOn(burned);
     this.checkGameOver();
+  }
+
+  /** Les flammes détruisent les bonus qui se trouvent déjà sur leur chemin. */
+  private destroyBonusesOn(burned: Map<string, TilePosition>): void {
+    for (const key of burned.keys()) {
+      const bonus = this.bonuses.get(key);
+      if (!bonus) continue;
+      this.bonuses.delete(key);
+      this.broadcast("BONUS_DESTROYED", { x: bonus.x, y: bonus.y });
+    }
+  }
+
+  /** Chaque mur détruit a une chance de laisser un bonus à sa place. */
+  private spawnBonusesOn(destroyed: TilePosition[]): void {
+    for (const tile of destroyed) {
+      const kind = rollBonus(this.random);
+      if (!kind) continue;
+      const bonus: Bonus = { kind, x: tile.x, y: tile.y };
+      this.bonuses.set(tileKey(tile), bonus);
+      this.broadcast("BONUS_SPAWNED", bonus);
+    }
+  }
+
+  /** Fait ramasser au joueur le bonus présent sur sa case, s'il y en a un. */
+  private collectBonus(player: Player): void {
+    if (!player.isAlive) return;
+    const tile = {
+      x: Math.floor(player.x / TILE_SIZE),
+      y: Math.floor(player.y / TILE_SIZE),
+    };
+    const key = tileKey(tile);
+    const bonus = this.bonuses.get(key);
+    if (!bonus) return;
+
+    this.bonuses.delete(key);
+    player.applyBonus(bonus.kind);
+    this.broadcast("BONUS_PICKED", {
+      id: player.id,
+      x: bonus.x,
+      y: bonus.y,
+      kind: bonus.kind,
+      stats: {
+        maxBombs: player.maxBombs,
+        bombRange: player.bombRange,
+        speed: player.speed,
+      },
+    });
   }
 
   /** Élimine les joueurs vivants dont la case est dans les flammes. */
@@ -448,6 +505,7 @@ export class GameManager {
   /** Retourne au lobby : nouvelle carte, bombes annulées, joueurs ressuscités. */
   private resetGame(): void {
     this.clearBombs();
+    this.bonuses.clear();
     this.movementDirections.clear();
     this.gameState = "LOBBY";
     this.gameMap = new TileMap(this.createMap());
@@ -472,6 +530,7 @@ export class GameManager {
     this.movementDirections.delete(playerId);
     if (this.players.size === 0) {
       this.clearBombs();
+      this.bonuses.clear();
       this.gameState = "LOBBY";
     } else if (existed) {
       this.checkGameOver();
