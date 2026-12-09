@@ -9,7 +9,7 @@
  * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
  * dans des modules testables (`design`, `screens`, `components`).
  */
-import { Application, Assets } from 'pixi.js';
+import { Application, Assets, Container } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
@@ -20,22 +20,24 @@ const app = new Application();
  *
  * - `resizeTo: window` : le canvas s'adapte à la taille de la fenêtre.
  * - `autoDensity` / `resolution` : rendu net sur les écrans HiDPI.
- * - `background` : fond uni du menu.
+ * - `background` : fond neutre derrière l'image du menu.
  */
 await app.init({
     resizeTo: window,
     autoDensity: true,
     resolution: window.devicePixelRatio || 1,
     antialias: true,
-    background: '#140f2e',
+    background: '#000000',
 });
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
 // Fond du menu (image 1920x1080). Un échec de chargement ne doit pas
-// casser l'écran : on journalise et Menu retombe sur la grille par défaut.
+// casser l'écran : on journalise et le canvas garde son fond neutre.
+// Le fichier est sous `public/assets` : Electron charge `index.html`
+// directement depuis `frontend/`, donc le chemin doit inclure `public/`.
 let background = null;
 try {
-    background = await Assets.load('assets/menu-background.png');
+    background = await Assets.load('public/assets/menu-background.png');
 }
 catch (error) {
     console.error('[renderer] chargement du fond du menu impossible :', error);
@@ -47,14 +49,30 @@ function startGame() {
     window.location.href = './game.html';
 }
 // Démonstration animée (test) : le personnage traverse l'écran, saute
-// puis disparaît, en boucle. Le sprite est inséré en dessous du texte
-// (index 1). La taille se règle dans AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
+// puis disparaît, en boucle. La taille se règle dans
+// AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
+//
+// Le personnage est placé DANS le fond, dans le repère de l'image
+// (1920x1080) : quand la fenêtre change de taille, il reste ainsi à la
+// même position par rapport aux murs du décor. Sans fond, il reste dans
+// l'espace de conception (1280x720), sous le texte.
 // Un échec de chargement ne doit pas casser le menu entier : on
 // journalise l'erreur et on continue sans la démo.
 let demo = null;
 try {
     demo = await AnimationPersonnageMenu.load('public/assets/spriteBombermanNormal.png');
-    menu.addChildAt(demo, 1);
+    if (background) {
+        const charWrapper = new Container();
+        charWrapper.scale.set(background.width / DESIGN_WIDTH, background.height / DESIGN_HEIGHT);
+        // Le fond a une ancre au centre : on ramène le personnage dans le
+        // coin haut-gauche de l'image.
+        charWrapper.position.set(-background.width / 2, -background.height / 2);
+        charWrapper.addChild(demo);
+        menu.addToBackdrop(charWrapper);
+    }
+    else {
+        menu.addChildAt(demo, 1);
+    }
 }
 catch (error) {
     console.error('[renderer] chargement du perso impossible :', error);
@@ -74,16 +92,26 @@ app.ticker.add(() => {
 /**
  * Met l'interface à l'échelle et la centre dans la fenêtre.
  *
- * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
- * de conception (1280x720) dans la fenêtre, puis on décale le menu courant
- * pour le centrer. L'interface reste ainsi complète et proportionnée,
- * quelle que soit la résolution ou le format de la fenêtre.
+ * On calcule le plus grand facteur d'échelle qui remplit toute la fenêtre
+ * avec l'espace de conception (1280x720). Le menu entier — fond, personnage,
+ * titre et boutons — est ainsi agrandi et recadré de la même façon : plus
+ * de bandes noires, et tous les éléments restent alignés les uns avec les
+ * autres. Le centrage peut sortir légèrement de l'écran sur un format très
+ * différent de 16:9, mais le contenu important reste au centre.
  */
 const layout = () => {
     const { width, height } = app.screen;
-    const scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+    const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+    const offsetX = (width - DESIGN_WIDTH * scale) / 2;
+    const offsetY = (height - DESIGN_HEIGHT * scale) / 2;
     menu.scale.set(scale);
-    menu.position.set((width - DESIGN_WIDTH * scale) / 2, (height - DESIGN_HEIGHT * scale) / 2);
+    menu.position.set(offsetX, offsetY);
+    // Le fond couvre toute la fenêtre, sans bandes noires. La zone est
+    // exprimée dans le repère du menu et déborde donc de l'espace de
+    // conception quand le format n'est pas 16:9 : l'image est recadrée
+    // centrée. Le personnage, qui vit dans le repère du fond, garde la même
+    // position par rapport aux murs du décor.
+    menu.coverBackdrop(-offsetX / scale, -offsetY / scale, width / scale, height / scale);
 };
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.
 app.renderer.on('resize', layout);

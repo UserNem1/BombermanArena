@@ -16,7 +16,6 @@ import {
   TITLE_Y,
   createCenteredTitle,
 } from "../design.js";
-import { Grid } from "../components/Grid.js";
 
 /** Couleurs du menu (0xRRGGBB). */
 const TITLE_COLOR = 0xffd166;
@@ -47,13 +46,12 @@ export class Menu extends Container {
     super();
 
     // Décor de fond, ajouté en premier pour rester derrière le titre et
-    // les boutons : l'image du menu si elle est fournie, sinon la grille.
+    // les boutons. Sans image, le canvas garde son fond neutre : pas de
+    // grille ni de fond bleu de secours.
     if (background) {
       this.backdrop = new Sprite(background);
       this.backdrop.anchor.set(0.5);
       this.addChild(this.backdrop);
-    } else {
-      this.addChild(new Grid());
     }
 
     // Titre principal, puis sous-titre centrés ; `createCenteredTitle`
