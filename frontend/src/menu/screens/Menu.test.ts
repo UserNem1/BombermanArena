@@ -1,14 +1,14 @@
 /**
  * Tests du menu principal.
  *
- * Le menu choisit son fond (image fournie ou grille de l'arène) et sait
- * étirer l'image pour couvrir la fenêtre. On simule Pixi pour observer la
- * structure construite sans avoir besoin d'un contexte WebGL.
+ * Le menu affiche l'image de fond fournie et sait l'étirer pour couvrir la
+ * fenêtre. Sans image, il n'ajoute aucun décor de secours. On simule Pixi
+ * pour observer la structure construite sans avoir besoin d'un contexte
+ * WebGL.
  */
 
-import { Sprite,Container, Texture } from 'pixi.js';
+import { Sprite, Container, Text, Texture } from 'pixi.js';
 import { Button } from '../components/Button.js';
-import { Grid } from '../components/Grid.js';
 import { Menu } from '../screens/Menu.js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -96,9 +96,11 @@ describe('Menu', () => {
     expect(menu.children[0]).toBeInstanceOf(Sprite);
   });
 
-  it('retombe sur la grille de l’arène sans image de fond', () => {
+  it('n’ajoute aucun décor de secours sans image de fond', () => {
     const menu = new Menu();
-    expect(menu.children[0]).toBeInstanceOf(Grid);
+    const first = menu.children[0];
+    expect(first).toBeInstanceOf(Text);
+    expect(first).not.toBeInstanceOf(Sprite);
   });
 
   it('étire le fond pour couvrir la fenêtre (recadrage centré)', () => {
@@ -143,5 +145,19 @@ describe('Menu', () => {
      expect(playButton).toBeDefined();
      playButton?.activate();
      expect(onPlay).toHaveBeenCalledOnce();
+   });
+
+   it('déclenche les options quand le bouton OPTIONS est activé', () => {
+     const onOptions = vi.fn();
+     const menu = new Menu(undefined, () => {}, onOptions);
+     const buttons = menu.children.filter(
+       (child) => typeof (child as Button).activate === 'function',
+     ) as Button[];
+     // Ordre du menu : JOUER (0), OPTIONS (1), QUITTER (2).
+     const optionsButton = buttons[1];
+
+     expect(optionsButton).toBeDefined();
+     optionsButton?.activate();
+     expect(onOptions).toHaveBeenCalledOnce();
    });
 });
