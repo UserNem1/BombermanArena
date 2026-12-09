@@ -1,4 +1,14 @@
 import { randomUUID } from "node:crypto";
+import {
+  BOMB_RANGE_CAP,
+  DEFAULT_BOMB_RANGE,
+  DEFAULT_MAX_BOMBS,
+  DEFAULT_SPEED,
+  MAX_BOMBS_CAP,
+  SPEED_CAP,
+  SPEED_STEP,
+  type BonusKind,
+} from "./Bonus";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -20,6 +30,12 @@ export class Player {
 
   /** Vrai tant que le joueur n'a pas été éliminé. */
   isAlive = true;
+  /** Nombre de bombes que le joueur peut avoir posées en même temps. */
+  maxBombs = DEFAULT_MAX_BOMBS;
+  /** Portée des flammes de ses bombes, en cases. */
+  bombRange = DEFAULT_BOMB_RANGE;
+  /** Vitesse de déplacement, en pixels par seconde. */
+  speed = DEFAULT_SPEED;
 
   debug(): void {
     console.log(`Position du joueur: (${this.x}, ${this.y})`);
@@ -34,10 +50,28 @@ export class Player {
     this.health = 0;
   }
 
-  /** Remet le joueur en jeu (nouvelle partie). */
+  /** Remet le joueur en jeu (nouvelle partie), bonus perdus. */
   revive(health = 5): void {
     this.isAlive = true;
     this.health = health;
+    this.maxBombs = DEFAULT_MAX_BOMBS;
+    this.bombRange = DEFAULT_BOMB_RANGE;
+    this.speed = DEFAULT_SPEED;
+  }
+
+  /** Applique l'effet d'un bonus ramassé, dans la limite des plafonds. */
+  applyBonus(kind: BonusKind): void {
+    switch (kind) {
+      case "bomb":
+        this.maxBombs = Math.min(this.maxBombs + 1, MAX_BOMBS_CAP);
+        break;
+      case "range":
+        this.bombRange = Math.min(this.bombRange + 1, BOMB_RANGE_CAP);
+        break;
+      case "speed":
+        this.speed = Math.min(this.speed + SPEED_STEP, SPEED_CAP);
+        break;
+    }
   }
 
   /** Déplace le joueur ; un joueur éliminé ne bouge plus. */
