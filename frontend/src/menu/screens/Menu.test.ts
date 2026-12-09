@@ -146,4 +146,18 @@ describe('Menu', () => {
      playButton?.activate();
      expect(onPlay).toHaveBeenCalledOnce();
    });
+
+   it('déclenche les options quand le bouton OPTIONS est activé', () => {
+     const onOptions = vi.fn();
+     const menu = new Menu(undefined, () => {}, onOptions);
+     const buttons = menu.children.filter(
+       (child) => typeof (child as Button).activate === 'function',
+     ) as Button[];
+     // Ordre du menu : JOUER (0), OPTIONS (1), QUITTER (2).
+     const optionsButton = buttons[1];
+
+     expect(optionsButton).toBeDefined();
+     optionsButton?.activate();
+     expect(onOptions).toHaveBeenCalledOnce();
+   });
 });
