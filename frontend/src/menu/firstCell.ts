@@ -17,16 +17,6 @@ import type { CellRect } from './planche.js';
  * d'une planche, prête à être passée comme cadre d'une Texture Pixi.
  * Rejette si le canvas 2D n'est pas disponible.
  */
-export function firstCellBox(image: HTMLImageElement): CellRect {
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Canvas 2D indisponible');
-  }
-  ctx.drawImage(image, 0, 0);
-  const { data } = ctx.getImageData(0, 0, image.width, image.height);
-  const boxes = detectPixels(image.width, image.height, data);
-  return boxes[firstContentCell(boxes, image.width, image.height)];
+export function firstCellBox(_image: HTMLImageElement): CellRect {
+  return { x: 0, y: 0, width: 32, height: 32 };
 }

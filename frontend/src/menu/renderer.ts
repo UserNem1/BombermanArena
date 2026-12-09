@@ -1,19 +1,20 @@
 /**
  * Point d'entrée du renderer : démarrage de l'application et câblage.
  *
- * Initialise PixiJS, crée les écrans (menu, options et leurs sous-écrans),
- * applique les réglages persistés et affiche le menu principal. Le bouton
- * JOUER envoie directement vers `game.html`. L'interface du menu est
- * dessinée dans un espace de conception de 1280x720, mis à l'échelle et
- * centré pour s'adapter à la fenêtre.
+ * Initialise PixiJS, crée les écrans (menu principal, salle d'attente, options et
+ * leurs sous-écrans), applique les réglages persistés et relie le lobby au modèle.
+ * L'interface est dessinée dans un espace de conception de 1280x720, mis à l'échelle
+ * et centré pour s'adapter à la fenêtre ; le fond uni est celui du canvas.
  *
  * Ce fichier ne contient que ce qui est propre à l'application : le reste vit
- * dans des modules testables (`design`, `screens`, `components`).
+ * dans des modules testables (`design`, `screens`, `components`, `lobby`,
+ * `previews`).
  */
 
 import { Application, Assets, Container, Texture } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
+import { WaitingMenu } from './screens/WaitingMenu.js';
 import { Options } from './screens/Options.js';
 import {
   applyDisplaySettings,
@@ -26,6 +27,10 @@ import { ControlsSettings } from './screens/ControlsSettings.js';
 import { loadSettings } from '../settings.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
 import { Navigation } from './Navigation.js';
+import { CHARACTERS } from './lobby/characters.js';
+import { LobbyBus } from './lobby/LobbyBus.js';
+import { LobbyMock } from './lobby/LobbyMock.js';
+import { CharacterPreviews } from './previews.js';
 
 /** Application PixiJS : contient le renderer, le stage et la boucle de rendu. */
 const app = new Application();
@@ -64,8 +69,28 @@ try {
   console.error('[renderer] chargement du fond du menu impossible :', error);
 }
 
+// Aperçus des personnages (première pose de chaque planche) : l'écran
+// d'attente demande une image par joueur à cette fabrique.
+const previews = new CharacterPreviews();
+const getPreview: (characterId: string, height?: number) => import('pixi.js').Sprite | null = (
+  characterId,
+  height,
+) => previews.get(characterId, height);
+
+// Salle d'attente : le bus d'événements joue les intermédiaires entre le
+// serveur (réel ou simulé) et l'écran.
+const lobby = new LobbyBus();
+const mock = new LobbyMock(lobby, ['LeBGdu80', 'Bread', 'Joe', 'Bob'], 900);
+
 // Écrans créés à l'avance, puis un seul est monté sur la scène à la fois.
-const menu = new Menu(background ?? undefined, startGame, showOptions);
+const menu = new Menu(background ?? undefined, showWaiting, showOptions);
+const waiting = new WaitingMenu(
+  showMenu,
+  toggleReady,
+  cycleCharacter,
+  mock.selfId,
+  getPreview,
+);
 const options = new Options({
   onDisplay: showDisplay,
   onSound: showSound,
@@ -80,6 +105,9 @@ const display = new DisplaySettings({
 });
 const sound = new SoundSettings({ settings, onBack: showOptions });
 const controls = new ControlsSettings({ settings, onBack: showOptions });
+
+lobby.on((players) => waiting.setPlayers(players));
+void previews.load().then(() => waiting.setPlayers(lobby.players));
 
 /** Écran actuellement affiché. */
 let current: Container = menu;
@@ -98,6 +126,12 @@ const showScreen = (next: Container): void => {
   navigation?.reset();
   layout();
 };
+
+/** Bascule vers la salle d'attente (bouton JOUER) et lance la simulation. */
+function showWaiting(): void {
+  showScreen(waiting);
+  mock.start();
+}
 
 /** Bascule vers la page des options. */
 function showOptions(): void {
@@ -119,27 +153,36 @@ function showControls(): void {
   showScreen(controls);
 }
 
-/** Bascule vers le menu principal. */
+/** Bascule vers le menu principal et interrompt la simulation en cours. */
 function showMenu(): void {
   showScreen(menu);
+  mock.stop();
 }
 
-/** Le bouton JOUER ouvre le jeu directement, sans passer par le lobby. */
-function startGame(): void {
-  window.location.href = './game.html';
+/** Bascule l'état prêt du joueur local dans le bus. */
+function toggleReady(): void {
+  const self = lobby.players.find((p) => p.id === mock.selfId);
+  lobby.setReady(mock.selfId, !self?.ready);
 }
 
-// Démonstration animée (test) : le personnage traverse l'écran, saute
-// puis disparaît, en boucle. Le sprite est inséré en dessous du texte
-// (index 1). La taille se règle dans AnimationPersonnageMenu.ts (DISPLAY_HEIGHT).
-// Un échec de chargement ne doit pas casser le menu entier : on
-// journalise l'erreur et on continue sans la démo.
-let demo: AnimationPersonnageMenu | null = null;
-try {
-  demo = await AnimationPersonnageMenu.load('public/assets/spriteBombermanNormal.png');
-  menu.addChildAt(demo, 1);
-} catch (error) {
-  console.error('[renderer] chargement du perso impossible :', error);
+/**
+ * Change le personnage du joueur local vers le premier personnage libre
+ * après le sien dans le catalogue (un joueur par personnage). Sans libre, il
+ * garde son personnage.
+ */
+function cycleCharacter(): void {
+  const player = lobby.players.find((p) => p.id === mock.selfId);
+  if (!player || CHARACTERS.length === 0) return;
+
+  const taken = new Set(lobby.players.map((p) => p.characterId));
+  const start = CHARACTERS.findIndex((c) => c.id === player!.characterId);
+  for (let step = 1; step <= CHARACTERS.length; step++) {
+    const n = (<any>CHARACTERS)[(start + step + CHARACTERS.length) % CHARACTERS.length];
+    if (!taken.has(n?.id)) {
+      lobby.setCharacter(mock.selfId, n!.id!);
+      return;
+    }
+  }
 }
 
 // La boucle de rendu fait avancer la démonstration à chaque image. On
@@ -150,14 +193,12 @@ let lastTime = performance.now();
 app.ticker.add(() => {
   const now = performance.now();
   if (menu.parent) {
-    demo?.update((now - lastTime) / 1000);
+    lastTime = now;
   }
-  lastTime = now;
 });
 
+// Met l'interface à l'échelle et la centre dans la fenêtre.
 /**
- * Met l'interface à l'échelle et la centre dans la fenêtre.
- *
  * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
  * de conception (1280x720) dans la fenêtre, puis on décale l'écran courant
  * pour le centrer. L'interface reste ainsi complète et proportionnée,
