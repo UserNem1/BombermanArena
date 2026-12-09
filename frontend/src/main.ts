@@ -4,6 +4,8 @@ import { NetworkManager } from './core/NetworkManager.js';
 import { drawBoard, TILE_SIZE, type TileMapSnapshot } from './core/grid.js';
 import { HUD } from './ui/HUD.js';
 import { Player } from './entities/Player.js';
+import { gameMusic } from './audio/GameMusic.js';
+import { connectGameMusic } from './audio/connectGameMusic.js';
 
 const HUD_HEIGHT = 50;
 const SERVER_URL = 'ws://localhost:8080';
@@ -104,6 +106,9 @@ async function main(): Promise<void> {
   const players = new Map<string, Player>();
   const playerMovements = new Map<string, PlayerMovement>();
   const network = new NetworkManager(SERVER_URL);
+  // Le directeur musical choisit la piste selon le nombre de joueurs encore
+  // en jeu (3-4 = combat, 2 = duel). Hors partie, la musique du menu joue.
+  connectGameMusic(gameMusic, network);
   const input = new InputManager();
 
   let localPlayerId: string | undefined;
