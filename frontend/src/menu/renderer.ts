@@ -26,6 +26,7 @@ import { SoundSettings } from './screens/SoundSettings.js';
 import { ControlsSettings } from './screens/ControlsSettings.js';
 import { loadSettings } from '../settings.js';
 import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
+import { gameMusic } from '../audio/GameMusic.js';
 import { Navigation } from './Navigation.js';
 import { CHARACTERS } from './lobby/characters.js';
 import { LobbyBus } from './lobby/LobbyBus.js';
@@ -53,6 +54,10 @@ await app.init({
 // Insère le canvas créé par PixiJS dans la page HTML.
 document.body.appendChild(app.canvas);
 
+// La musique du menu joue sur tous les écrans hors partie (menu, options,
+// salle d'attente). Le directeur musical prend le relais quand la partie
+// démarre, selon le nombre de joueurs encore en jeu.
+gameMusic.showMenu();
 // Réglages persistés (localStorage), appliqués dès le démarrage : la
 // résolution et le mode plein écran sont ainsi respectés sans passer par
 // l'écran des options.
