@@ -10,8 +10,10 @@ import {
   type BonusKind,
 } from "./Bonus";
 
+/** Directions de déplacement possibles sur la grille. */
 export type Direction = "up" | "down" | "left" | "right";
 
+/** État d'un joueur côté serveur. Les coordonnées sont en pixels. */
 export class Player {
   constructor(
     public readonly id: string = randomUUID(),
@@ -41,6 +43,7 @@ export class Player {
   /** Vitesse de déplacement, en pixels par seconde. */
   speed = DEFAULT_SPEED;
 
+  /** Affiche l'état du joueur dans la console (aide au débogage). */
   debug(): void {
     console.log(`Position du joueur: (${this.x}, ${this.y})`);
     console.log(

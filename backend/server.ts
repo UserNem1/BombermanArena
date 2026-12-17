@@ -11,6 +11,7 @@ const DEFAULT_PORT = 8080;
 const movementTickMs = 1000 / 60;
 let movementTimer: NodeJS.Timeout | undefined;
 
+/** Vrai si la valeur a la forme minimale d'un message client : un `type` textuel. */
 function isClientMessage(value: unknown): value is ClientMessage {
   return (
     typeof value === "object" &&
