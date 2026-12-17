@@ -146,6 +146,18 @@ describe("Serveur WebSocket (intégration)", () => {
     });
   });
 
+  describe("Démarrage de partie", () => {
+    test("START_GAME est refusé avec un seul joueur", async () => {
+      const client = await joinedClient();
+
+      client.send("START_GAME");
+
+      const error = await client.waitFor("ERROR");
+      expect(error.data.message).toBe("Pas assez de joueurs");
+      expect(client.received("IN_GAME")).toBe(false);
+    });
+  });
+
   describe("Validation des messages", () => {
     test("un JSON invalide est rejeté", async () => {
       const client = await newClient();
@@ -185,6 +197,7 @@ describe("Serveur WebSocket (intégration)", () => {
 
     test("une direction invalide est refusée", async () => {
       const client = await joinedClient();
+      await joinedClient();
       client.send("START_GAME");
       await client.waitFor("IN_GAME");
 
@@ -244,6 +257,7 @@ describe("Serveur WebSocket (intégration)", () => {
 
     test("le serveur bloque un joueur contre un mur", async () => {
       const playerA = await joinedClient();
+      await joinedClient();
       playerA.send("START_GAME");
       await playerA.waitFor("IN_GAME");
 
@@ -294,6 +308,7 @@ describe("Serveur WebSocket (intégration)", () => {
 
     test("une partie déjà lancée refuse un nouveau joueur", async () => {
       const playerA = await joinedClient();
+      await joinedClient();
       playerA.send("START_GAME");
       await playerA.waitFor("IN_GAME");
       const late = await newClient();

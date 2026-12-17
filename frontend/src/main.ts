@@ -133,7 +133,15 @@ async function main(): Promise<void> {
       throw new Error('Identifiant de joueur invalide reçu du serveur');
     }
     localPlayerId = data.id;
-    network.send('START_GAME');
+  });
+
+  // Le serveur refuse de lancer une partie à moins de 2 joueurs : on attend
+  // qu'un adversaire ait rejoint le lobby avant de demander le démarrage.
+  network.on('LOBBY_UPDATE', (data) => {
+    if (!isRecord(data) || !isInteger(data.playerCount)) return;
+    if (localPlayerId && !gameStarted && data.playerCount >= 2) {
+      network.send('START_GAME');
+    }
   });
 
   network.on('GAME_STATE', (data) => {

@@ -35,6 +35,8 @@ describe("GameManager", () => {
       },
     ]);
 
+    gameManager.connect("player-2", new MockSocket(), 2);
+    gameManager.handleMessage("player-2", { type: "JOIN_LOBBY" });
     gameManager.handleMessage("player-1", { type: "START_GAME" });
     gameManager.handleMessage("player-1", {
       type: "MOVE",

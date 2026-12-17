@@ -270,18 +270,24 @@ describe("GameManager : élimination et fin de partie", () => {
     expect(gameManager.movementDirections.has("p2")).toBe(false);
   });
 
-  test("en solo, la partie ne se termine que si le joueur meurt", () => {
+  test("une partie ne peut pas démarrer avec un seul joueur", () => {
     const { gameManager, sockets } = startGame(1);
-    teleport(gameManager, "p1", 3, 3);
-    gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
-    teleport(gameManager, "p1", 1, 1);
-    jest.advanceTimersByTime(3000);
-    expect(sockets[0].ofType("GAME_OVER")).toHaveLength(0);
 
-    teleport(gameManager, "p1", 5, 3);
+    expect(gameManager.gameState).toBe("LOBBY");
+    expect(sockets[0].ofType("IN_GAME")).toHaveLength(0);
+    expect(sockets[0].ofType("ERROR")).toEqual([
+      { type: "ERROR", data: { message: "Pas assez de joueurs" } },
+    ]);
+  });
+
+  test("si tous les survivants meurent en même temps, il n'y a pas de gagnant", () => {
+    const { gameManager, sockets } = startGame(2);
+    teleport(gameManager, "p1", 3, 3);
+    teleport(gameManager, "p2", 4, 3);
+
     gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
     jest.advanceTimersByTime(3000);
-    // La bombe est sur la case du joueur : il meurt.
+
     expect(sockets[0].ofType("GAME_OVER")).toEqual([
       { type: "GAME_OVER", data: { winner: null } },
     ]);
