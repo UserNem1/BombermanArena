@@ -1,16 +1,18 @@
 import { WebSocket } from "ws";
 import { Bomb } from "./Bomb";
+import { rollBonus, type Bonus } from "./Bonus";
 import { Player, type Direction } from "./Player";
-import { TileMap } from "./TileMap";
+import { TileMap, type TilePosition } from "./TileMap";
 import { TileSet } from "./TileSet";
 
 export type ClientMessage = { type: string; data?: unknown };
 
 const TILE_SIZE = 32;
 const PLAYER_HITBOX_SIZE = 20;
-const PLAYER_SPEED = 180;
 const MAX_MOVEMENT_STEP = 2;
 const MAX_DELTA_MS = 50;
+const BOMB_TIMER_SECONDS = 3;
+const MIN_PLAYERS = 2;
 
 interface TileMapSnapshot {
   width: number;
@@ -41,15 +43,39 @@ function isDirection(value: unknown): value is Direction {
   );
 }
 
+interface PlacedBomb {
+  bomb: Bomb;
+  timeout: NodeJS.Timeout;
+}
+
+function tileKey({ x, y }: TilePosition): string {
+  return `${x},${y}`;
+}
+
 export class GameManager {
   private readonly clients = new Map<string, WebSocket>();
   private readonly players = new Map<string, Player>();
   private readonly movementDirections = new Map<string, Direction>();
+  private readonly bombs = new Map<string, PlacedBomb>();
+  private readonly bonuses = new Map<string, Bonus>();
   private readonly tileSet = new TileSet();
   private readonly gridWidth = 21;
   private readonly gridHeight = 13;
+  /** Cases de départ, dans l'ordre d'arrivée des joueurs dans le lobby. */
+  private readonly spawnPoints: TilePosition[] = [
+    { x: 1, y: 1 },
+    { x: this.gridWidth - 2, y: this.gridHeight - 2 },
+    { x: this.gridWidth - 2, y: 1 },
+    { x: 1, y: this.gridHeight - 2 },
+  ];
   private gameState: "LOBBY" | "IN_GAME" = "LOBBY";
-  private readonly gameMap = new TileMap(this.createMap());
+  private gameMap = new TileMap(this.createMap());
+
+  /**
+   * @param random générateur dans [0, 1[ qui décide des bonus laissés par les
+   * murs détruits (injectable pour rendre les tests déterministes).
+   */
+  constructor(private readonly random: () => number = Math.random) {}
 
   connect(playerId: string, socket: WebSocket, nombre_joueurs: number): void {
     this.clients.set(playerId, socket);
@@ -60,11 +86,7 @@ export class GameManager {
 
   disconnect(playerId: string, nombre_joueurs: number): void {
     this.clients.delete(playerId);
-    this.players.delete(playerId);
-    this.movementDirections.delete(playerId);
-    if (this.players.size === 0) {
-      this.gameState = "LOBBY";
-    }
+    this.removePlayer(playerId);
     this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
     console.log(
       `Client déconnecté ID: ${playerId} (${nombre_joueurs} connecté(s))`,
@@ -98,11 +120,7 @@ export class GameManager {
         this.joinLobby(playerId, socket);
         break;
       case "LEAVE_LOBBY":
-        this.players.delete(playerId);
-        this.movementDirections.delete(playerId);
-        if (this.players.size === 0) {
-          this.gameState = "LOBBY";
-        }
+        this.removePlayer(playerId);
         this.broadcast("GAME_STATE", this.getGameState());
         this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
         break;
@@ -127,12 +145,6 @@ export class GameManager {
     const floor = this.tileSet.get_tile("floor");
     const wall = this.tileSet.get_tile("wall");
     const rock = this.tileSet.get_tile("rock");
-    const spawnPoints = [
-      { x: 1, y: 1 },
-      { x: this.gridWidth - 2, y: 1 },
-      { x: 1, y: this.gridHeight - 2 },
-      { x: this.gridWidth - 2, y: this.gridHeight - 2 },
-    ];
     const breakableCandidates: { x: number; y: number }[] = [];
     const tiles = Array.from({ length: this.gridHeight }, (_, y) =>
       Array.from({ length: this.gridWidth }, (_, x) => {
@@ -145,7 +157,7 @@ export class GameManager {
           return wall;
         }
 
-        const nearSpawn = spawnPoints.some(
+        const nearSpawn = this.spawnPoints.some(
           (spawn) => Math.abs(spawn.x - x) <= 1 && Math.abs(spawn.y - y) <= 1,
         );
         if (!nearSpawn) {
@@ -196,13 +208,7 @@ export class GameManager {
       return;
     }
 
-    const spawnPoints = [
-      { x: 1, y: 1 },
-      { x: this.gridWidth - 2, y: this.gridHeight - 2 },
-      { x: this.gridWidth - 2, y: 1 },
-      { x: 1, y: this.gridHeight - 2 },
-    ];
-    const spawn = spawnPoints[this.players.size];
+    const spawn = this.findFreeSpawn();
     if (!spawn) {
       this.send(socket, "ERROR", { message: "Aucune position disponible" });
       return;
@@ -221,6 +227,23 @@ export class GameManager {
     this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
   }
 
+  /**
+   * Premier point d'apparition qu'aucun joueur du lobby n'occupe. Se baser sur
+   * le nombre de joueurs ne suffit pas : après un départ, il désignerait la
+   * place d'un joueur encore présent.
+   */
+  private findFreeSpawn(): TilePosition | undefined {
+    const players = [...this.players.values()];
+    return this.spawnPoints.find(
+      (spawn) =>
+        !players.some(
+          (player) =>
+            Math.floor(player.x / TILE_SIZE) === spawn.x &&
+            Math.floor(player.y / TILE_SIZE) === spawn.y,
+        ),
+    );
+  }
+
   private startGame(playerId: string, socket: WebSocket): void {
     if (this.gameState !== "LOBBY") {
       this.send(socket, "ERROR", { message: "Partie en cours" });
@@ -230,7 +253,7 @@ export class GameManager {
       this.send(socket, "ERROR", { message: "Joueur non inscrit au lobby" });
       return;
     }
-    if (this.players.size < 1) {
+    if (this.players.size < MIN_PLAYERS) {
       this.send(socket, "ERROR", { message: "Pas assez de joueurs" });
       return;
     }
@@ -243,6 +266,10 @@ export class GameManager {
     const player = this.players.get(playerId);
     if (this.gameState !== "IN_GAME" || !player) {
       this.send(socket, "ERROR", { message: "Partie non démarrée" });
+      return;
+    }
+    if (!player.isAlive) {
+      this.send(socket, "ERROR", { message: "Joueur éliminé" });
       return;
     }
     const direction = isRecord(data) ? data.direction : undefined;
@@ -274,13 +301,15 @@ export class GameManager {
   updateMovement(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
 
-    const distance = PLAYER_SPEED * (Math.min(deltaMs, MAX_DELTA_MS) / 1000);
-    const steps = Math.ceil(distance / MAX_MOVEMENT_STEP);
-    const stepDistance = distance / steps;
+    const seconds = Math.min(deltaMs, MAX_DELTA_MS) / 1000;
 
     for (const [playerId, direction] of this.movementDirections) {
       const player = this.players.get(playerId);
       if (!player) continue;
+
+      const distance = player.speed * seconds;
+      const steps = Math.ceil(distance / MAX_MOVEMENT_STEP);
+      const stepDistance = distance / steps;
 
       let moved = false;
       for (let step = 0; step < steps; step++) {
@@ -305,6 +334,7 @@ export class GameManager {
 
       if (moved) {
         this.broadcastPosition(player, true);
+        this.collectBonus(player);
       } else {
         this.movementDirections.delete(playerId);
         this.broadcastPosition(player, false);
@@ -318,15 +348,207 @@ export class GameManager {
       this.send(socket, "ERROR", { message: "Partie non démarrée" });
       return;
     }
+    if (!player.isAlive) {
+      this.send(socket, "ERROR", { message: "Joueur éliminé" });
+      return;
+    }
+
+    const position = {
+      x: Math.floor(player.x / TILE_SIZE),
+      y: Math.floor(player.y / TILE_SIZE),
+    };
+    const key = tileKey(position);
+    if (this.bombs.has(key)) {
+      this.send(socket, "ERROR", { message: "Une bombe est déjà posée ici" });
+      return;
+    }
+    const ownBombs = [...this.bombs.values()].filter(
+      ({ bomb }) => bomb.owner === player,
+    ).length;
+    if (ownBombs >= player.maxBombs) {
+      this.send(socket, "ERROR", { message: "Trop de bombes posées" });
+      return;
+    }
 
     const bomb = new Bomb(
       player,
-      Math.floor(player.x / TILE_SIZE),
-      Math.floor(player.y / TILE_SIZE),
-      3,
-      2,
+      position.x,
+      position.y,
+      BOMB_TIMER_SECONDS,
+      player.bombRange,
     );
+    const timeout = setTimeout(() => this.detonate(key), bomb.timer * 1000);
+    // Un minuteur de bombe ne doit pas empêcher le processus de s'arrêter.
+    timeout.unref?.();
+    this.bombs.set(key, { bomb, timeout });
     this.broadcast("BOMB_PLACED", { id: playerId, x: bomb.x, y: bomb.y });
+  }
+
+  /**
+   * Fait exploser la bombe posée sur `startKey`, ainsi que, en réaction en
+   * chaîne, toutes les bombes atteintes par les flammes. Détruit les murs
+   * touchés, élimine les joueurs brûlés puis vérifie la fin de partie.
+   */
+  private detonate(startKey: string): void {
+    const start = this.bombs.get(startKey);
+    if (!start || this.gameState !== "IN_GAME") return;
+
+    const floor = this.tileSet.get_tile("floor");
+    const burned = new Map<string, TilePosition>();
+    const destroyed: TilePosition[] = [];
+    const queue = [startKey];
+
+    for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+      const placed = this.bombs.get(key);
+      if (!placed) continue;
+      clearTimeout(placed.timeout);
+      this.bombs.delete(key);
+
+      const { bomb } = placed;
+      const blast = this.gameMap.computeBlast(
+        bomb.x,
+        bomb.y,
+        bomb.explosionRadius,
+      );
+      for (const tile of blast.destroyed) {
+        if (this.gameMap.destroyTile(tile.x, tile.y, floor)) {
+          destroyed.push(tile);
+        }
+      }
+      for (const tile of blast.burned) {
+        const burnedKey = tileKey(tile);
+        burned.set(burnedKey, tile);
+        if (this.bombs.has(burnedKey)) queue.push(burnedKey);
+      }
+    }
+
+    this.broadcast("BOMB_EXPLODED", {
+      x: start.bomb.x,
+      y: start.bomb.y,
+      burnedTiles: [...burned.values()],
+      destroyedTiles: destroyed,
+    });
+    this.destroyBonusesOn(burned);
+    this.spawnBonusesOn(destroyed);
+    this.eliminatePlayersOn(burned);
+    this.checkGameOver();
+  }
+
+  /** Les flammes détruisent les bonus qui se trouvent déjà sur leur chemin. */
+  private destroyBonusesOn(burned: Map<string, TilePosition>): void {
+    for (const key of burned.keys()) {
+      const bonus = this.bonuses.get(key);
+      if (!bonus) continue;
+      this.bonuses.delete(key);
+      this.broadcast("BONUS_DESTROYED", { x: bonus.x, y: bonus.y });
+    }
+  }
+
+  /** Chaque mur détruit a une chance de laisser un bonus à sa place. */
+  private spawnBonusesOn(destroyed: TilePosition[]): void {
+    for (const tile of destroyed) {
+      const kind = rollBonus(this.random);
+      if (!kind) continue;
+      const bonus: Bonus = { kind, x: tile.x, y: tile.y };
+      this.bonuses.set(tileKey(tile), bonus);
+      this.broadcast("BONUS_SPAWNED", bonus);
+    }
+  }
+
+  /** Fait ramasser au joueur le bonus présent sur sa case, s'il y en a un. */
+  private collectBonus(player: Player): void {
+    if (!player.isAlive) return;
+    const tile = {
+      x: Math.floor(player.x / TILE_SIZE),
+      y: Math.floor(player.y / TILE_SIZE),
+    };
+    const key = tileKey(tile);
+    const bonus = this.bonuses.get(key);
+    if (!bonus) return;
+
+    this.bonuses.delete(key);
+    player.applyBonus(bonus.kind);
+    this.broadcast("BONUS_PICKED", {
+      id: player.id,
+      x: bonus.x,
+      y: bonus.y,
+      kind: bonus.kind,
+      stats: {
+        maxBombs: player.maxBombs,
+        bombRange: player.bombRange,
+        speed: player.speed,
+      },
+    });
+  }
+
+  /** Élimine les joueurs vivants dont la case est dans les flammes. */
+  private eliminatePlayersOn(burned: Map<string, TilePosition>): void {
+    for (const [id, player] of this.players) {
+      if (!player.isAlive) continue;
+      const tile = {
+        x: Math.floor(player.x / TILE_SIZE),
+        y: Math.floor(player.y / TILE_SIZE),
+      };
+      if (burned.has(tileKey(tile))) {
+        player.die();
+        this.movementDirections.delete(id);
+        this.broadcast("PLAYER_DEAD", { id });
+      }
+    }
+  }
+
+  /** Termine la partie quand il ne reste qu'un survivant (ou aucun). */
+  private checkGameOver(): void {
+    if (this.gameState !== "IN_GAME") return;
+
+    const survivors = [...this.players.values()].filter(
+      (player) => player.isAlive,
+    );
+    if (survivors.length > 1) return;
+
+    this.broadcast("GAME_OVER", { winner: survivors[0]?.id ?? null });
+    this.resetGame();
+  }
+
+  /** Retourne au lobby : nouvelle carte, bombes annulées, joueurs ressuscités. */
+  private resetGame(): void {
+    this.clearBombs();
+    this.bonuses.clear();
+    this.movementDirections.clear();
+    this.gameState = "LOBBY";
+    this.gameMap = new TileMap(this.createMap());
+
+    let index = 0;
+    for (const player of this.players.values()) {
+      const spawn = this.spawnPoints[index++];
+      player.revive();
+      player.direction = "down";
+      if (spawn) {
+        player.x = (spawn.x + 0.5) * TILE_SIZE;
+        player.y = (spawn.y + 0.5) * TILE_SIZE;
+      }
+    }
+    this.broadcast("GAME_STATE", this.getGameState());
+    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+  }
+
+  /** Retire un joueur ; arrête la partie s'il n'en reste plus assez. */
+  private removePlayer(playerId: string): void {
+    const existed = this.players.delete(playerId);
+    this.movementDirections.delete(playerId);
+    if (this.players.size === 0) {
+      this.clearBombs();
+      this.bonuses.clear();
+      this.gameState = "LOBBY";
+    } else if (existed) {
+      this.checkGameOver();
+    }
+  }
+
+  /** Annule les minuteurs de toutes les bombes en attente. */
+  private clearBombs(): void {
+    for (const { timeout } of this.bombs.values()) clearTimeout(timeout);
+    this.bombs.clear();
   }
 
   private broadcastPosition(player: Player, moving: boolean): void {

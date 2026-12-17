@@ -37,3 +37,20 @@ contextBridge.exposeInMainWorld('versions', {
 
   // On peut aussi exposer des variables, pas uniquement des fonctions.
 });
+
+/**
+ * API de la fenêtre exposée au renderer sous `window.bomberman`.
+ *
+ * Seule une action précise est exposée : demander une taille de contenu.
+ * Le renderer ne reçoit jamais l'objet `BrowserWindow` ni `ipcRenderer`.
+ */
+contextBridge.exposeInMainWorld('bomberman', {
+  /**
+   * Demande au processus principal de redimensionner la fenêtre.
+   *
+   * @param {number} width  Largeur de contenu voulue, en pixels.
+   * @param {number} height Hauteur de contenu voulue, en pixels.
+   */
+  setSize: (width: number, height: number) =>
+    ipcRenderer.send('bomberman:set-size', width, height),
+});

@@ -195,8 +195,10 @@ export class WaitingMenu extends Container {
     this.picker.visible = self !== undefined;
     if (!self) return;
 
-    const target = this.slots[selfIndex];
-    this.picker.position.set(target.position.x, target.position.y + SLOT_PREVIEW_OFFSET);
+    const target = self ? this.slots[selfIndex] : undefined;
+    if (target) {
+      this.picker.position.set(target.position.x, target.position.y + SLOT_PREVIEW_OFFSET);
+    }
     this.picker.setCharacter(getCharacter(self.characterId) ?? null);
     // Comme pour les emplacements, le sprite n'est refait que si le
     // personnage a changé (ou si l'image n'est pas encore chargée).

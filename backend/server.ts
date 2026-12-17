@@ -7,6 +7,7 @@ import { GameManager, type ClientMessage } from "./gameManager";
 const server = createServer();
 const wss = new WebSocketServer({ server });
 const gameManager = new GameManager();
+const DEFAULT_PORT = 8080;
 const movementTickMs = 1000 / 60;
 let movementTimer: NodeJS.Timeout | undefined;
 
@@ -46,36 +47,62 @@ wss.on("connection", (socket) => {
     }
   });
 
+  // Sans écouteur, une trame invalide émet une erreur non gérée qui arrête
+  // tout le processus. `ws` ferme lui-même la connexion fautive.
+  socket.on("error", (error) => {
+    console.error(`Erreur WebSocket (${playerId}) : ${error.message}`);
+  });
+
   socket.on("close", () => {
     gameManager.disconnect(playerId, wss.clients.size);
   });
 });
 
-function startServer(): void {
-  server.listen(8080, () => {
-    let lastTick = performance.now();
-    movementTimer = setInterval(() => {
-      const now = performance.now();
-      gameManager.updateMovement(now - lastTick);
-      lastTick = now;
-    }, movementTickMs);
-    console.log("Serveur démarré sur le port 8080");
+/**
+ * Démarre le serveur et la boucle de mouvement.
+ * @param port port d'écoute ; 0 laisse le système en choisir un libre (tests).
+ * @returns le port réellement utilisé.
+ */
+function startServer(port = DEFAULT_PORT): Promise<number> {
+  return new Promise((resolve) => {
+    server.listen(port, () => {
+      let lastTick = performance.now();
+      movementTimer = setInterval(() => {
+        const now = performance.now();
+        gameManager.updateMovement(now - lastTick);
+        lastTick = now;
+      }, movementTickMs);
+
+      const address = server.address();
+      const listeningPort =
+        typeof address === "object" && address !== null ? address.port : port;
+      console.log(`Serveur démarré sur le port ${listeningPort}`);
+      resolve(listeningPort);
+    });
   });
 }
 
-function stopServer(): void {
+/** Arrête la boucle de mouvement, coupe les clients et ferme le serveur. */
+function stopServer(): Promise<void> {
   if (movementTimer) {
     clearInterval(movementTimer);
     movementTimer = undefined;
   }
-  wss.close();
-  server.close(() => {
-    console.log("Serveur arrêté");
+  for (const client of wss.clients) {
+    client.terminate();
+  }
+  return new Promise((resolve) => {
+    wss.close(() => {
+      server.close(() => {
+        console.log("Serveur arrêté");
+        resolve();
+      });
+    });
   });
 }
 
 export { startServer, stopServer, wss };
 
 if (require.main === module) {
-  startServer();
+  void startServer();
 }
