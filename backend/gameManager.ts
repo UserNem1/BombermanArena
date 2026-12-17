@@ -285,7 +285,11 @@ export class GameManager {
       return;
     }
 
-    const error = this.applyLobbyChange(player, type, isRecord(data) ? data : {});
+    const error = this.applyLobbyChange(
+      player,
+      type,
+      isRecord(data) ? data : {},
+    );
     if (error) {
       this.send(socket, "ERROR", { message: error });
       return;
@@ -374,7 +378,11 @@ export class GameManager {
     this.broadcast("IN_GAME");
   }
 
-  private startMoving(playerId: string, socket: WebSocket, data: unknown): void {
+  private startMoving(
+    playerId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
     const player = this.players.get(playerId);
     if (this.gameState !== "IN_GAME" || !player) {
       this.send(socket, "ERROR", { message: "Partie non démarrée" });
@@ -463,7 +471,8 @@ export class GameManager {
     }
     return [...this.bombs.values()].every(
       ({ bomb }) =>
-        !this.touchesTile(toX, toY, bomb) || this.touchesTile(fromX, fromY, bomb),
+        !this.touchesTile(toX, toY, bomb) ||
+        this.touchesTile(fromX, fromY, bomb),
     );
   }
 

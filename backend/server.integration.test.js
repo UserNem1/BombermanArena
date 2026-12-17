@@ -17,7 +17,9 @@ function connect(port) {
       socket,
       messages,
       send(type, data) {
-        socket.send(JSON.stringify(data === undefined ? { type } : { type, data }));
+        socket.send(
+          JSON.stringify(data === undefined ? { type } : { type, data }),
+        );
       },
       sendRaw(text) {
         socket.send(text);
@@ -186,8 +188,18 @@ describe("Serveur WebSocket (intégration)", () => {
         (data) => data.playerCount === 2,
       );
       expect(update.data.players).toEqual([
-        { id: first.id, name: "Joueur 1", characterId: "perso-1", ready: false },
-        { id: second.id, name: "Joueur 2", characterId: "perso-2", ready: false },
+        {
+          id: first.id,
+          name: "Joueur 1",
+          characterId: "perso-1",
+          ready: false,
+        },
+        {
+          id: second.id,
+          name: "Joueur 2",
+          characterId: "perso-2",
+          ready: false,
+        },
       ]);
     });
 
@@ -431,7 +443,11 @@ describe("Serveur WebSocket (intégration)", () => {
       // A reste sur sa bombe : il est touché par l'explosion (au bout de 3 s).
       playerA.send("PLACE_BOMB");
 
-      const explosion = await playerB.waitFor("BOMB_EXPLODED", () => true, 6000);
+      const explosion = await playerB.waitFor(
+        "BOMB_EXPLODED",
+        () => true,
+        6000,
+      );
       expect(explosion.data.x).toBe(1);
       expect(explosion.data.y).toBe(1);
       expect(explosion.data.burnedTiles).toContainEqual({ x: 1, y: 1 });
