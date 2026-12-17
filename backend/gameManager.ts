@@ -428,15 +428,7 @@ export class GameManager {
         const previousX = player.x;
         const previousY = player.y;
         player.move(direction, stepDistance);
-        if (
-          !this.gameMap.isAreaWalkable(
-            player.x,
-            player.y,
-            PLAYER_HITBOX_SIZE,
-            PLAYER_HITBOX_SIZE,
-            TILE_SIZE,
-          )
-        ) {
+        if (!this.canMove(previousX, previousY, player.x, player.y)) {
           player.x = previousX;
           player.y = previousY;
           break;
@@ -452,6 +444,36 @@ export class GameManager {
         this.broadcastPosition(player, false);
       }
     }
+  }
+
+  /**
+   * Vrai si un joueur peut passer d'une position à l'autre : ni mur, ni bombe.
+   * Une bombe que le joueur touche déjà ne le bloque pas, ce qui permet au
+   * poseur de sortir de sa case ; une fois sorti, il ne peut plus y revenir.
+   */
+  private canMove(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+  ): boolean {
+    const size = PLAYER_HITBOX_SIZE;
+    if (!this.gameMap.isAreaWalkable(toX, toY, size, size, TILE_SIZE)) {
+      return false;
+    }
+    return [...this.bombs.values()].every(
+      ({ bomb }) =>
+        !this.touchesTile(toX, toY, bomb) || this.touchesTile(fromX, fromY, bomb),
+    );
+  }
+
+  /** Vrai si la hitbox d'un joueur centré en (x, y) recouvre la case donnée. */
+  private touchesTile(x: number, y: number, tile: TilePosition): boolean {
+    const reach = (TILE_SIZE + PLAYER_HITBOX_SIZE) / 2 - 0.0001;
+    return (
+      Math.abs(x - (tile.x + 0.5) * TILE_SIZE) < reach &&
+      Math.abs(y - (tile.y + 0.5) * TILE_SIZE) < reach
+    );
   }
 
   private placeBomb(playerId: string, socket: WebSocket): void {
