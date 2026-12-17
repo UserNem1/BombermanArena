@@ -57,23 +57,26 @@ describe("GameManager : collision avec les bombes", () => {
     ["left", { x: 7, y: 3 }, "x", "above", 6 * TILE_SIZE],
     ["down", { x: 5, y: 1 }, "y", "below", 3 * TILE_SIZE],
     ["up", { x: 5, y: 5 }, "y", "above", 4 * TILE_SIZE],
-  ])("une bombe bloque un joueur qui va vers %s", (dir, from, axis, side, edge) => {
-    const { player, teleport, walk, bombAt } = setup();
-    bombAt("p2", 5, 3);
-    teleport("p2", 9, 5);
-    teleport("p1", from.x, from.y);
+  ])(
+    "une bombe bloque un joueur qui va vers %s",
+    (dir, from, axis, side, edge) => {
+      const { player, teleport, walk, bombAt } = setup();
+      bombAt("p2", 5, 3);
+      teleport("p2", 9, 5);
+      teleport("p1", from.x, from.y);
 
-    walk("p1", dir);
+      walk("p1", dir);
 
-    const position = player("p1")[axis];
-    if (side === "below") {
-      expect(position).toBeLessThanOrEqual(edge - 9);
-      expect(position).toBeGreaterThan(edge - 14);
-    } else {
-      expect(position).toBeGreaterThanOrEqual(edge + 9);
-      expect(position).toBeLessThan(edge + 14);
-    }
-  });
+      const position = player("p1")[axis];
+      if (side === "below") {
+        expect(position).toBeLessThanOrEqual(edge - 9);
+        expect(position).toBeGreaterThan(edge - 14);
+      } else {
+        expect(position).toBeGreaterThanOrEqual(edge + 9);
+        expect(position).toBeLessThan(edge + 14);
+      }
+    },
+  );
 
   test("le poseur peut sortir de la case de sa bombe", () => {
     const { player, walk, bombAt } = setup();

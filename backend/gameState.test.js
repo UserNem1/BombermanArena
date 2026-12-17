@@ -79,7 +79,11 @@ describe("GameManager : snapshot GAME_STATE", () => {
     const { tiles } = gameManager.gameMap;
     const y = tiles.findIndex((row) => row.some((tile) => tile.breakable));
     const x = tiles[y].findIndex((tile) => tile.breakable);
-    gameManager.gameMap.destroyTile(x, y, gameManager.tileSet.get_tile("floor"));
+    gameManager.gameMap.destroyTile(
+      x,
+      y,
+      gameManager.tileSet.get_tile("floor"),
+    );
 
     expect(requestState().data.map.tiles[y][x]).toBe("floor");
   });
