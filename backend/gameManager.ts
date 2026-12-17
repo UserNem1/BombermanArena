@@ -26,11 +26,23 @@ interface PlayerSnapshot {
   y: number;
   direction: Direction;
   moving: boolean;
+  isAlive: boolean;
+  stats: { maxBombs: number; bombRange: number; speed: number };
 }
 
+interface BombSnapshot {
+  ownerId: string;
+  x: number;
+  y: number;
+  range: number;
+}
+
+/** Tout ce dont un client a besoin pour afficher la partie en cours. */
 interface GameStateSnapshot {
   map: TileMapSnapshot;
   players: PlayerSnapshot[];
+  bombs: BombSnapshot[];
+  bonuses: Bonus[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -124,6 +136,9 @@ export class GameManager {
         this.broadcast("GAME_STATE", this.getGameState());
         this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
         break;
+      case "GET_GAME_STATE":
+        this.send(socket, "GAME_STATE", this.getGameState());
+        break;
       case "START_GAME":
         this.startGame(playerId, socket);
         break;
@@ -187,13 +202,26 @@ export class GameManager {
         height: tiles.length,
         tiles: tiles.map((row) => row.map((tile) => tile.id)),
       },
-      players: [...this.players.values()].map(({ id, x, y, direction }) => ({
-        id,
-        x,
-        y,
-        direction,
-        moving: this.movementDirections.has(id),
+      players: [...this.players.values()].map((player) => ({
+        id: player.id,
+        x: player.x,
+        y: player.y,
+        direction: player.direction,
+        moving: this.movementDirections.has(player.id),
+        isAlive: player.isAlive,
+        stats: {
+          maxBombs: player.maxBombs,
+          bombRange: player.bombRange,
+          speed: player.speed,
+        },
       })),
+      bombs: [...this.bombs.values()].map(({ bomb }) => ({
+        ownerId: bomb.owner.id,
+        x: bomb.x,
+        y: bomb.y,
+        range: bomb.explosionRadius,
+      })),
+      bonuses: [...this.bonuses.values()],
     };
   }
 

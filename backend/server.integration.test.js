@@ -105,7 +105,15 @@ describe("Serveur WebSocket (intégration)", () => {
       const state = await client.waitFor("GAME_STATE");
       expect(state.data.map).toMatchObject({ width: 21, height: 13 });
       expect(state.data.players).toEqual([
-        { id: joined.data.id, x: 48, y: 48, direction: "down", moving: false },
+        {
+          id: joined.data.id,
+          x: 48,
+          y: 48,
+          direction: "down",
+          moving: false,
+          isAlive: true,
+          stats: { maxBombs: 1, bombRange: 2, speed: 180 },
+        },
       ]);
       await client.waitFor("LOBBY_UPDATE", (data) => data.playerCount === 1);
     });
