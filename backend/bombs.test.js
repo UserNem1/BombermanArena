@@ -33,7 +33,7 @@ class MockSocket {
 
 /** Place un joueur au centre de la case (x, y). */
 function teleport(gameManager, id, x, y) {
-  const player = gameManager.players.get(id);
+  const player = gameManager.world.players.get(id);
   player.x = (x + 0.5) * TILE_SIZE;
   player.y = (y + 0.5) * TILE_SIZE;
 }
@@ -41,7 +41,7 @@ function teleport(gameManager, id, x, y) {
 /** Crée une partie démarrée sur une carte vide de 11x7 avec `count` joueurs. */
 function startGame(count) {
   const gameManager = new GameManager();
-  gameManager.gameMap = createTileMap(11, 7);
+  gameManager.world.gameMap = createTileMap(11, 7);
   const sockets = [];
   for (let index = 1; index <= count; index++) {
     const socket = new MockSocket();
@@ -49,7 +49,7 @@ function startGame(count) {
     gameManager.connect(`p${index}`, socket, index);
     gameManager.handleMessage(`p${index}`, { type: "JOIN_LOBBY" });
   }
-  for (const id of gameManager.players.keys()) {
+  for (const id of gameManager.world.players.keys()) {
     gameManager.handleMessage(id, { type: "SET_READY", data: { ready: true } });
   }
   gameManager.handleMessage("p1", { type: "START_GAME" });
@@ -140,7 +140,7 @@ describe("GameManager : bombes", () => {
 
   test("la bombe explose après 3 secondes et détruit les murs touchés", () => {
     const { gameManager, sockets } = startGame(2);
-    gameManager.gameMap.setTile(4, 3, rock);
+    gameManager.world.gameMap.setTile(4, 3, rock);
     teleport(gameManager, "p1", 3, 3);
     teleport(gameManager, "p2", 9, 5);
 
@@ -157,12 +157,12 @@ describe("GameManager : bombes", () => {
     const [explosion] = sockets[1].ofType("BOMB_EXPLODED");
     expect(explosion.data.destroyedTiles).toEqual([{ x: 4, y: 3 }]);
     expect(explosion.data.burnedTiles).toContainEqual({ x: 4, y: 3 });
-    expect(gameManager.gameMap.getTile(4, 3).id).toBe("floor");
+    expect(gameManager.world.gameMap.getTile(4, 3).id).toBe("floor");
   });
 
   test("une bombe en fait exploser une autre (réaction en chaîne)", () => {
     const { gameManager, sockets } = startGame(3);
-    gameManager.gameMap.setTile(7, 3, rock);
+    gameManager.world.gameMap.setTile(7, 3, rock);
     teleport(gameManager, "p1", 3, 3);
     teleport(gameManager, "p2", 5, 3);
     teleport(gameManager, "p3", 9, 5);
@@ -234,11 +234,11 @@ describe("GameManager : élimination et fin de partie", () => {
     teleport(gameManager, "p1", 1, 1);
     jest.advanceTimersByTime(3000);
 
-    expect(gameManager.gameState).toBe("LOBBY");
-    expect(gameManager.players.get("p2").isAlive).toBe(true);
-    expect(gameManager.players.get("p1").x).toBe(48);
+    expect(gameManager.world.gameState).toBe("LOBBY");
+    expect(gameManager.world.players.get("p2").isAlive).toBe(true);
+    expect(gameManager.world.players.get("p1").x).toBe(48);
 
-    for (const id of gameManager.players.keys()) {
+    for (const id of gameManager.world.players.keys()) {
       gameManager.handleMessage(id, {
         type: "SET_READY",
         data: { ready: true },
@@ -260,7 +260,7 @@ describe("GameManager : élimination et fin de partie", () => {
 
     expect(sockets[0].ofType("PLAYER_DEAD")).toHaveLength(1);
     expect(sockets[0].ofType("GAME_OVER")).toHaveLength(0);
-    expect(gameManager.gameState).toBe("IN_GAME");
+    expect(gameManager.world.gameState).toBe("IN_GAME");
   });
 
   test("un joueur éliminé ne peut plus ni bouger ni poser de bombe", () => {
@@ -279,13 +279,13 @@ describe("GameManager : élimination et fin de partie", () => {
     gameManager.handleMessage("p2", { type: "PLACE_BOMB" });
 
     expect(sockets[1].ofType("ERROR")).toHaveLength(2);
-    expect(gameManager.movementDirections.has("p2")).toBe(false);
+    expect(gameManager.world.movementDirections.has("p2")).toBe(false);
   });
 
   test("une partie ne peut pas démarrer avec un seul joueur", () => {
     const { gameManager, sockets } = startGame(1);
 
-    expect(gameManager.gameState).toBe("LOBBY");
+    expect(gameManager.world.gameState).toBe("LOBBY");
     expect(sockets[0].ofType("IN_GAME")).toHaveLength(0);
     expect(sockets[0].ofType("ERROR")).toEqual([
       { type: "ERROR", data: { message: "Pas assez de joueurs" } },
@@ -324,6 +324,6 @@ describe("GameManager : élimination et fin de partie", () => {
     gameManager.disconnect("p2", 0);
 
     expect(jest.getTimerCount()).toBe(0);
-    expect(gameManager.gameState).toBe("LOBBY");
+    expect(gameManager.world.gameState).toBe("LOBBY");
   });
 });

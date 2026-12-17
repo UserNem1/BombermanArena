@@ -39,7 +39,7 @@ class MockSocket {
 }
 
 function teleport(gameManager, id, x, y) {
-  const player = gameManager.players.get(id);
+  const player = gameManager.world.players.get(id);
   player.x = (x + 0.5) * TILE_SIZE;
   player.y = (y + 0.5) * TILE_SIZE;
 }
@@ -51,7 +51,7 @@ function teleport(gameManager, id, x, y) {
  */
 function startGame(random) {
   const gameManager = new GameManager(random);
-  gameManager.gameMap = createTileMap(11, 7);
+  gameManager.world.gameMap = createTileMap(11, 7);
   const sockets = [];
   for (const id of ["p1", "p2"]) {
     const socket = new MockSocket();
@@ -59,7 +59,7 @@ function startGame(random) {
     gameManager.connect(id, socket, sockets.length);
     gameManager.handleMessage(id, { type: "JOIN_LOBBY" });
   }
-  for (const id of gameManager.players.keys()) {
+  for (const id of gameManager.world.players.keys()) {
     gameManager.handleMessage(id, { type: "SET_READY", data: { ready: true } });
   }
   gameManager.handleMessage("p1", { type: "START_GAME" });
@@ -131,7 +131,7 @@ describe("GameManager : bonus", () => {
 
   /** p1 pose une bombe en (3,3) puis s'écarte ; p2 est loin. */
   function explodeWithRockAt(gameManager, x, y) {
-    gameManager.gameMap.setTile(x, y, rock);
+    gameManager.world.gameMap.setTile(x, y, rock);
     teleport(gameManager, "p1", 3, 3);
     teleport(gameManager, "p2", 9, 5);
     gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
@@ -147,7 +147,7 @@ describe("GameManager : bonus", () => {
     expect(sockets[1].ofType("BONUS_SPAWNED")).toEqual([
       { type: "BONUS_SPAWNED", data: { kind: "bomb", x: 4, y: 3 } },
     ]);
-    expect(gameManager.bonuses.get("4,3")).toEqual({
+    expect(gameManager.world.bonuses.get("4,3")).toEqual({
       kind: "bomb",
       x: 4,
       y: 3,
@@ -160,7 +160,7 @@ describe("GameManager : bonus", () => {
     explodeWithRockAt(gameManager, 4, 3);
 
     expect(sockets[1].ofType("BONUS_SPAWNED")).toHaveLength(0);
-    expect(gameManager.bonuses.size).toBe(0);
+    expect(gameManager.world.bonuses.size).toBe(0);
   });
 
   test("le bonus apparu n'est pas détruit par l'explosion qui l'a fait apparaître", () => {
@@ -169,12 +169,12 @@ describe("GameManager : bonus", () => {
     explodeWithRockAt(gameManager, 4, 3);
 
     expect(sockets[1].ofType("BONUS_DESTROYED")).toHaveLength(0);
-    expect(gameManager.bonuses.has("4,3")).toBe(true);
+    expect(gameManager.world.bonuses.has("4,3")).toBe(true);
   });
 
   test("les flammes détruisent un bonus déjà au sol", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
-    gameManager.bonuses.set("4,3", { kind: "range", x: 4, y: 3 });
+    gameManager.world.bonuses.set("4,3", { kind: "range", x: 4, y: 3 });
     teleport(gameManager, "p1", 3, 3);
     teleport(gameManager, "p2", 9, 5);
 
@@ -185,12 +185,12 @@ describe("GameManager : bonus", () => {
     expect(sockets[1].ofType("BONUS_DESTROYED")).toEqual([
       { type: "BONUS_DESTROYED", data: { x: 4, y: 3 } },
     ]);
-    expect(gameManager.bonuses.size).toBe(0);
+    expect(gameManager.world.bonuses.size).toBe(0);
   });
 
   test("le joueur qui marche sur un bonus le ramasse côté serveur", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
-    gameManager.bonuses.set("4,3", { kind: "speed", x: 4, y: 3 });
+    gameManager.world.bonuses.set("4,3", { kind: "speed", x: 4, y: 3 });
     teleport(gameManager, "p1", 3, 3);
 
     gameManager.handleMessage("p1", {
@@ -211,13 +211,13 @@ describe("GameManager : bonus", () => {
         },
       },
     ]);
-    expect(gameManager.bonuses.size).toBe(0);
-    expect(gameManager.players.get("p1").speed).toBe(210);
+    expect(gameManager.world.bonuses.size).toBe(0);
+    expect(gameManager.world.players.get("p1").speed).toBe(210);
   });
 
   test("un bonus ne peut être ramassé qu'une fois", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
-    gameManager.bonuses.set("4,3", { kind: "bomb", x: 4, y: 3 });
+    gameManager.world.bonuses.set("4,3", { kind: "bomb", x: 4, y: 3 });
     teleport(gameManager, "p1", 3, 3);
     gameManager.handleMessage("p1", {
       type: "MOVE",
@@ -237,12 +237,12 @@ describe("GameManager : bonus", () => {
     for (let tick = 0; tick < 30; tick++) gameManager.updateMovement(1000 / 60);
 
     expect(sockets[0].ofType("BONUS_PICKED")).toHaveLength(1);
-    expect(gameManager.players.get("p1").maxBombs).toBe(2);
+    expect(gameManager.world.players.get("p1").maxBombs).toBe(2);
   });
 
   test("le bonus de bombe permet d'en poser une deuxième", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
-    gameManager.players.get("p1").applyBonus("bomb");
+    gameManager.world.players.get("p1").applyBonus("bomb");
     teleport(gameManager, "p1", 3, 3);
     gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
     teleport(gameManager, "p1", 4, 3);
@@ -255,7 +255,7 @@ describe("GameManager : bonus", () => {
 
   test("le bonus de portée allonge les flammes", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
-    gameManager.players.get("p1").applyBonus("range");
+    gameManager.world.players.get("p1").applyBonus("range");
     teleport(gameManager, "p1", 5, 3);
     teleport(gameManager, "p2", 9, 5);
 
@@ -271,8 +271,8 @@ describe("GameManager : bonus", () => {
 
   test("les bonus disparaissent et les caractéristiques sont remises à zéro en fin de partie", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
-    gameManager.bonuses.set("8,5", { kind: "bomb", x: 8, y: 5 });
-    gameManager.players.get("p1").applyBonus("bomb");
+    gameManager.world.bonuses.set("8,5", { kind: "bomb", x: 8, y: 5 });
+    gameManager.world.players.get("p1").applyBonus("bomb");
     teleport(gameManager, "p1", 3, 3);
     teleport(gameManager, "p2", 4, 3);
 
@@ -281,7 +281,7 @@ describe("GameManager : bonus", () => {
     jest.advanceTimersByTime(3000);
 
     expect(sockets[0].ofType("GAME_OVER")).toHaveLength(1);
-    expect(gameManager.bonuses.size).toBe(0);
-    expect(gameManager.players.get("p1").maxBombs).toBe(1);
+    expect(gameManager.world.bonuses.size).toBe(0);
+    expect(gameManager.world.players.get("p1").maxBombs).toBe(1);
   });
 });

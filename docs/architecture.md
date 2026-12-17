@@ -13,11 +13,14 @@ flowchart LR
     M --> R[Rendu PixiJS<br/>grille, joueurs, HUD]
   end
   subgraph Serveur["Serveur (Node.js)"]
-    S[server.ts<br/>transport] --> GM[GameManager<br/>règles et état]
-    GM --> TM[TileMap<br/>grille, explosions]
-    GM --> P[Player]
-    GM --> B[Bomb / Bonus]
-    GM --> L[Lobby]
+    S[server.ts<br/>transport] --> GM[GameManager<br/>routage, cycle de partie]
+    GM --> L[LobbyService]
+    GM --> MV[MovementService]
+    GM --> BS[BombService]
+    GM --> BO[BonusService]
+    L & MV & BS & BO --> W[GameWorld<br/>état partagé]
+    L & MV & BS & BO --> BC[Broadcaster<br/>envoi des messages]
+    W --> TM[TileMap, Player, Bomb, Bonus]
   end
   NM <-->|JSON sur WebSocket| S
 ```
@@ -27,7 +30,15 @@ flowchart LR
 | Fichier | Responsabilité |
 |---|---|
 | `server.ts` | Serveur HTTP + WebSocket, analyse du JSON, boucle de jeu à 60 Hz |
-| `gameManager.ts` | État de la partie, routage des messages, règles, diffusion |
+| `gameManager.ts` | Routage des messages, éliminations, fin de partie |
+| `GameWorld.ts` | État partagé de la partie et construction du snapshot |
+| `Broadcaster.ts` | Clients connectés, envoi ciblé ou diffusion |
+| `LobbyService.ts` | Inscription, pseudo, personnage, état prêt, démarrage |
+| `MovementService.ts` | Déplacements, collisions avec le décor et les bombes |
+| `BombService.ts` | Pose, minuteurs, explosions et réactions en chaîne |
+| `BonusService.ts` | Apparition, ramassage et destruction des bonus |
+| `MapGenerator.ts` | Génération aléatoire de la grille |
+| `gameConfig.ts` | Constantes et conversions pixels / cases |
 | `TileMap.ts` | Grille, collisions avec le décor, calcul de la croix d'explosion |
 | `Tile.ts`, `TileSet.ts` | Types de cases : sol, mur, mur cassable |
 | `Player.ts` | État d'un joueur : position, vie, statistiques |
