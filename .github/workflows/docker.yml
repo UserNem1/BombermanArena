@@ -1,0 +1,47 @@
+name: Docker
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+      - 'fix/**'
+  pull_request:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+      - 'fix/**'
+
+permissions:
+  contents: read
+
+jobs:
+  server-image:
+    name: Build and smoke test the server image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build and start the server
+        run: docker compose up --build --detach
+
+      - name: Check that a client can join the lobby
+        run: node .github/scripts/smoke-websocket.mjs ws://127.0.0.1:8080
+
+      - name: Show server logs
+        if: always()
+        run: docker compose logs
+
+      - name: Stop the server
+        if: always()
+        run: docker compose down
