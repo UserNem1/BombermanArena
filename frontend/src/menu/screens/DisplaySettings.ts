@@ -13,7 +13,6 @@
 
 import { Container, Text, TextStyle } from 'pixi.js';
 import { Button } from '../components/Button.js';
-import { Grid } from '../components/Grid.js';
 import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, titleStyle } from '../design.js';
 import {
   DEFAULT_RESOLUTION,
@@ -155,7 +154,6 @@ export class DisplaySettings extends Container {
       this.persist();
     }
 
-    this.addChild(new Grid());
 
     const title = new Text({
       text: 'AFFICHAGE',
