@@ -1,6 +1,7 @@
 import { WebSocket } from "ws";
 import { Bomb } from "./Bomb";
 import { rollBonus, type Bonus } from "./Bonus";
+import { CHARACTER_IDS, parseName, type LobbyPlayer } from "./Lobby";
 import { Player, type Direction } from "./Player";
 import { TileMap, type TilePosition } from "./TileMap";
 import { TileSet } from "./TileSet";
@@ -87,7 +88,7 @@ export class GameManager {
   disconnect(playerId: string, nombre_joueurs: number): void {
     this.clients.delete(playerId);
     this.removePlayer(playerId);
-    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+    this.broadcastLobby();
     console.log(
       `Client déconnecté ID: ${playerId} (${nombre_joueurs} connecté(s))`,
     );
@@ -122,7 +123,12 @@ export class GameManager {
       case "LEAVE_LOBBY":
         this.removePlayer(playerId);
         this.broadcast("GAME_STATE", this.getGameState());
-        this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+        this.broadcastLobby();
+        break;
+      case "SET_NAME":
+      case "SET_CHARACTER":
+      case "SET_READY":
+        this.updateLobbyPlayer(playerId, socket, type, data);
         break;
       case "START_GAME":
         this.startGame(playerId, socket);
@@ -214,17 +220,88 @@ export class GameManager {
       return;
     }
 
-    this.players.set(
+    const player = new Player(
       playerId,
-      new Player(
-        playerId,
-        (spawn.x + 0.5) * TILE_SIZE,
-        (spawn.y + 0.5) * TILE_SIZE,
-      ),
+      (spawn.x + 0.5) * TILE_SIZE,
+      (spawn.y + 0.5) * TILE_SIZE,
+      `Joueur ${this.spawnPoints.indexOf(spawn) + 1}`,
     );
+    player.characterId =
+      CHARACTER_IDS.find((id) => !this.isCharacterTaken(id)) ?? "";
+    this.players.set(playerId, player);
     this.send(socket, "JOINED_LOBBY", { id: playerId });
     this.broadcast("GAME_STATE", this.getGameState());
-    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+    this.broadcastLobby();
+  }
+
+  private isCharacterTaken(characterId: string): boolean {
+    return [...this.players.values()].some(
+      (player) => player.characterId === characterId,
+    );
+  }
+
+  /** Applique un changement de pseudo, de personnage ou d'état « prêt ». */
+  private updateLobbyPlayer(
+    playerId: string,
+    socket: WebSocket,
+    type: "SET_NAME" | "SET_CHARACTER" | "SET_READY",
+    data: unknown,
+  ): void {
+    const player = this.players.get(playerId);
+    if (this.gameState !== "LOBBY") {
+      this.send(socket, "ERROR", { message: "Partie en cours" });
+      return;
+    }
+    if (!player) {
+      this.send(socket, "ERROR", { message: "Joueur non inscrit au lobby" });
+      return;
+    }
+
+    const error = this.applyLobbyChange(player, type, isRecord(data) ? data : {});
+    if (error) {
+      this.send(socket, "ERROR", { message: error });
+      return;
+    }
+    this.broadcastLobby();
+  }
+
+  /** @returns le message d'erreur si la demande est refusée. */
+  private applyLobbyChange(
+    player: Player,
+    type: "SET_NAME" | "SET_CHARACTER" | "SET_READY",
+    data: Record<string, unknown>,
+  ): string | undefined {
+    switch (type) {
+      case "SET_NAME": {
+        const name = parseName(data.name);
+        if (!name) return "Pseudo invalide";
+        player.name = name;
+        return undefined;
+      }
+      case "SET_CHARACTER": {
+        const id = data.characterId;
+        if (typeof id !== "string" || !CHARACTER_IDS.includes(id)) {
+          return "Personnage inconnu";
+        }
+        if (id !== player.characterId && this.isCharacterTaken(id)) {
+          return "Personnage déjà pris";
+        }
+        player.characterId = id;
+        return undefined;
+      }
+      case "SET_READY": {
+        if (typeof data.ready !== "boolean") return "État prêt invalide";
+        player.ready = data.ready;
+        return undefined;
+      }
+    }
+  }
+
+  private broadcastLobby(): void {
+    const players: LobbyPlayer[] = [...this.players.values()].map(
+      ({ id, name, characterId, ready }) => ({ id, name, characterId, ready }),
+    );
+    this.broadcast("LOBBY_UPDATE", { playerCount: players.length, players });
   }
 
   /**
@@ -255,6 +332,13 @@ export class GameManager {
     }
     if (this.players.size < MIN_PLAYERS) {
       this.send(socket, "ERROR", { message: "Pas assez de joueurs" });
+      return;
+    }
+
+    if (![...this.players.values()].every((player) => player.ready)) {
+      this.send(socket, "ERROR", {
+        message: "Tous les joueurs ne sont pas prêts",
+      });
       return;
     }
 
@@ -522,6 +606,7 @@ export class GameManager {
     for (const player of this.players.values()) {
       const spawn = this.spawnPoints[index++];
       player.revive();
+      player.ready = false;
       player.direction = "down";
       if (spawn) {
         player.x = (spawn.x + 0.5) * TILE_SIZE;
@@ -529,7 +614,7 @@ export class GameManager {
       }
     }
     this.broadcast("GAME_STATE", this.getGameState());
-    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+    this.broadcastLobby();
   }
 
   /** Retire un joueur ; arrête la partie s'il n'en reste plus assez. */

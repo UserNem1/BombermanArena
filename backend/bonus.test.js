@@ -59,6 +59,9 @@ function startGame(random) {
     gameManager.connect(id, socket, sockets.length);
     gameManager.handleMessage(id, { type: "JOIN_LOBBY" });
   }
+  for (const id of gameManager.players.keys()) {
+    gameManager.handleMessage(id, { type: "SET_READY", data: { ready: true } });
+  }
   gameManager.handleMessage("p1", { type: "START_GAME" });
   return { gameManager, sockets };
 }

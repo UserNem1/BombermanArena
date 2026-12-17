@@ -28,6 +28,10 @@ export class Player {
     this.health = health;
   }
 
+  /** Personnage choisi dans le lobby (identifiant du catalogue). */
+  characterId = "";
+  /** Vrai si le joueur s'est déclaré prêt à commencer. */
+  ready = false;
   /** Vrai tant que le joueur n'a pas été éliminé. */
   isAlive = true;
   /** Nombre de bombes que le joueur peut avoir posées en même temps. */

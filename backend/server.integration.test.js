@@ -81,6 +81,16 @@ describe("Serveur WebSocket (intégration)", () => {
     return client;
   }
 
+  /** Déclare prêts tous les joueurs inscrits et attend la confirmation. */
+  async function readyAll() {
+    for (const client of clients.filter((candidate) => candidate.id)) {
+      client.send("SET_READY", { ready: true });
+      await client.waitFor("LOBBY_UPDATE", (data) =>
+        data.players.some((player) => player.id === client.id && player.ready),
+      );
+    }
+  }
+
   beforeEach(async () => {
     jest.spyOn(console, "log").mockImplementation(() => {});
     jest.resetModules(); // nouveau serveur et nouveau GameManager à chaque test
@@ -158,6 +168,118 @@ describe("Serveur WebSocket (intégration)", () => {
     });
   });
 
+  describe("Protocole du lobby", () => {
+    test("LOBBY_UPDATE décrit chaque joueur", async () => {
+      const first = await joinedClient();
+      const second = await joinedClient();
+
+      const update = await first.waitFor(
+        "LOBBY_UPDATE",
+        (data) => data.playerCount === 2,
+      );
+      expect(update.data.players).toEqual([
+        { id: first.id, name: "Joueur 1", characterId: "perso-1", ready: false },
+        { id: second.id, name: "Joueur 2", characterId: "perso-2", ready: false },
+      ]);
+    });
+
+    test("SET_NAME est diffusé aux autres joueurs", async () => {
+      const first = await joinedClient();
+      const second = await joinedClient();
+
+      first.send("SET_NAME", { name: "  Alice  " });
+
+      await second.waitFor("LOBBY_UPDATE", (data) =>
+        data.players.some((p) => p.id === first.id && p.name === "Alice"),
+      );
+    });
+
+    test.each([[""], ["   "], ["x".repeat(21)], [42]])(
+      "SET_NAME refuse %p",
+      async (name) => {
+        const client = await joinedClient();
+
+        client.send("SET_NAME", { name });
+
+        const error = await client.waitFor("ERROR");
+        expect(error.data.message).toBe("Pseudo invalide");
+      },
+    );
+
+    test("SET_CHARACTER change le personnage", async () => {
+      const client = await joinedClient();
+
+      client.send("SET_CHARACTER", { characterId: "perso-5" });
+
+      await client.waitFor(
+        "LOBBY_UPDATE",
+        (data) => data.players[0]?.characterId === "perso-5",
+      );
+    });
+
+    test("SET_CHARACTER refuse un personnage déjà pris", async () => {
+      await joinedClient();
+      const second = await joinedClient();
+
+      second.send("SET_CHARACTER", { characterId: "perso-1" });
+
+      const error = await second.waitFor("ERROR");
+      expect(error.data.message).toBe("Personnage déjà pris");
+    });
+
+    test("SET_CHARACTER refuse un personnage hors catalogue", async () => {
+      const client = await joinedClient();
+
+      client.send("SET_CHARACTER", { characterId: "dragon" });
+
+      const error = await client.waitFor("ERROR");
+      expect(error.data.message).toBe("Personnage inconnu");
+    });
+
+    test("SET_READY exige un booléen", async () => {
+      const client = await joinedClient();
+
+      client.send("SET_READY", { ready: "oui" });
+
+      const error = await client.waitFor("ERROR");
+      expect(error.data.message).toBe("État prêt invalide");
+    });
+
+    test("un client non inscrit ne peut pas se déclarer prêt", async () => {
+      const client = await newClient();
+
+      client.send("SET_READY", { ready: true });
+
+      const error = await client.waitFor("ERROR");
+      expect(error.data.message).toBe("Joueur non inscrit au lobby");
+    });
+
+    test("START_GAME est refusé tant qu'un joueur n'est pas prêt", async () => {
+      const first = await joinedClient();
+      await joinedClient();
+      first.send("SET_READY", { ready: true });
+
+      first.send("START_GAME");
+
+      const error = await first.waitFor("ERROR");
+      expect(error.data.message).toBe("Tous les joueurs ne sont pas prêts");
+      expect(first.received("IN_GAME")).toBe(false);
+    });
+
+    test("le lobby est figé une fois la partie lancée", async () => {
+      const playerA = await joinedClient();
+      await joinedClient();
+      await readyAll();
+      playerA.send("START_GAME");
+      await playerA.waitFor("IN_GAME");
+
+      playerA.send("SET_NAME", { name: "Trop tard" });
+
+      const error = await playerA.waitFor("ERROR");
+      expect(error.data.message).toBe("Partie en cours");
+    });
+  });
+
   describe("Validation des messages", () => {
     test("un JSON invalide est rejeté", async () => {
       const client = await newClient();
@@ -198,6 +320,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("une direction invalide est refusée", async () => {
       const client = await joinedClient();
       await joinedClient();
+      await readyAll();
       client.send("START_GAME");
       await client.waitFor("IN_GAME");
 
@@ -212,6 +335,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("quand A envoie MOVE, A et B reçoivent POSITION_UPDATED", async () => {
       const playerA = await joinedClient();
       const playerB = await joinedClient();
+      await readyAll();
       playerA.send("START_GAME");
       await playerA.waitFor("IN_GAME");
       await playerB.waitFor("IN_GAME");
@@ -238,6 +362,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("STOP_MOVE immobilise le joueur", async () => {
       const playerA = await joinedClient();
       const playerB = await joinedClient();
+      await readyAll();
       playerA.send("START_GAME");
       await playerB.waitFor("IN_GAME");
       playerA.send("MOVE", { direction: "right" });
@@ -258,6 +383,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("le serveur bloque un joueur contre un mur", async () => {
       const playerA = await joinedClient();
       await joinedClient();
+      await readyAll();
       playerA.send("START_GAME");
       await playerA.waitFor("IN_GAME");
 
@@ -277,6 +403,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("PLACE_BOMB est diffusé à tous les joueurs", async () => {
       const playerA = await joinedClient();
       const playerB = await joinedClient();
+      await readyAll();
       playerA.send("START_GAME");
       await playerB.waitFor("IN_GAME");
 
@@ -289,6 +416,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("la bombe explose, élimine le poseur et désigne le gagnant", async () => {
       const playerA = await joinedClient();
       const playerB = await joinedClient();
+      await readyAll();
       playerA.send("START_GAME");
       await playerB.waitFor("IN_GAME");
 
@@ -309,6 +437,7 @@ describe("Serveur WebSocket (intégration)", () => {
     test("une partie déjà lancée refuse un nouveau joueur", async () => {
       const playerA = await joinedClient();
       await joinedClient();
+      await readyAll();
       playerA.send("START_GAME");
       await playerA.waitFor("IN_GAME");
       const late = await newClient();

@@ -133,13 +133,18 @@ async function main(): Promise<void> {
       throw new Error('Identifiant de joueur invalide reçu du serveur');
     }
     localPlayerId = data.id;
+    // Cet écran n'a pas encore de bouton « Prêt » : rejoindre vaut accord.
+    network.send('SET_READY', { ready: true });
   });
 
-  // Le serveur refuse de lancer une partie à moins de 2 joueurs : on attend
-  // qu'un adversaire ait rejoint le lobby avant de demander le démarrage.
+  // Le serveur ne lance la partie qu'à 2 joueurs ou plus, tous prêts. Seul le
+  // premier joueur de la liste envoie la demande, pour ne pas la doubler.
   network.on('LOBBY_UPDATE', (data) => {
-    if (!isRecord(data) || !isInteger(data.playerCount)) return;
-    if (localPlayerId && !gameStarted && data.playerCount >= 2) {
+    if (!isRecord(data) || !Array.isArray(data.players) || gameStarted) return;
+    const lobby: unknown[] = data.players;
+    const host = lobby[0];
+    if (!isRecord(host) || host.id !== localPlayerId || lobby.length < 2) return;
+    if (lobby.every((player) => isRecord(player) && player.ready === true)) {
       network.send('START_GAME');
     }
   });
