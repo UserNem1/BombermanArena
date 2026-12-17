@@ -1,0 +1,20 @@
+{
+  "name": "bomberman-arena",
+  "private": true,
+  "description": "Outils de qualité communs au monorepo (ESLint, Prettier)",
+  "scripts": {
+    "lint": "eslint backend",
+    "lint:fix": "eslint backend --fix",
+    "format": "prettier --write backend",
+    "format:check": "prettier --check backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8.76.0"
+  }
+}
