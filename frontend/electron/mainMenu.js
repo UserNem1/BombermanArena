@@ -8,42 +8,6 @@
  */
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
-const net = require('node:net');
-const { spawn } = require('node:child_process');
-let backendProcess;
-function waitForBackend(port = 8080, timeoutMs = 5000) {
-    const startedAt = Date.now();
-    return new Promise((resolve) => {
-        const check = () => {
-            const socket = net.createConnection({ host: '127.0.0.1', port });
-            socket.once('connect', () => {
-                socket.destroy();
-                resolve();
-            });
-            socket.once('error', () => {
-                socket.destroy();
-                if (Date.now() - startedAt < timeoutMs) {
-                    setTimeout(check, 100);
-                }
-                else {
-                    resolve();
-                }
-            });
-        };
-        check();
-    });
-}
-function startBackend() {
-    const backendDir = path.join(__dirname, '..', '..', 'backend');
-    backendProcess = spawn(process.execPath, [path.join(backendDir, 'dist', 'server.js')], {
-        cwd: backendDir,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        stdio: 'inherit',
-    });
-    backendProcess.once('error', (error) => {
-        console.error('[backend] Impossible de démarrer le serveur :', error);
-    });
-}
 /**
  * Crée et affiche la fenêtre principale de l'application.
  *
@@ -65,7 +29,11 @@ const createWindow = () => {
             nodeIntegration: false,
         },
     });
-    win.loadFile(path.join(__dirname, '..', 'index.html'));
+    void win
+        .loadFile(path.join(__dirname, '..', 'index.html'))
+        .catch((error) => {
+        console.error('[renderer] Impossible de charger la fenêtre :', error);
+    });
 };
 /**
  * Enregistre le handler IPC `ping` et créé la fenêtre dès que
@@ -74,9 +42,7 @@ const createWindow = () => {
  * Sur macOS, si aucune fenêtre n'est ouverte alors que l'application
  * est relancée (clic sur l'icône du dock), on recrée la fenêtre.
  */
-app.whenReady().then(async () => {
-    startBackend();
-    await waitForBackend();
+app.whenReady().then(() => {
     ipcMain.handle('ping', () => 'pong');
     // Redimensionnement demandé par l'écran d'affichage des options.
     ipcMain.on('bomberman:set-size', (event, width, height) => {
@@ -108,8 +74,5 @@ app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
         app.quit();
     }
-});
-app.on('before-quit', () => {
-    backendProcess?.kill();
 });
 //# sourceMappingURL=mainMenu.js.map

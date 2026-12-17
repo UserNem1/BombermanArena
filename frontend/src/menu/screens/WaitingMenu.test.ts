@@ -112,7 +112,7 @@ const statuses = (screen: WaitingMenu): string[] =>
   screen.slots.map((slot) => slot.statusText.text);
 
 const alix: Player = { id: 'p1', name: 'Alix', characterId: 'perso-1', ready: false };
-const basile: Player = { id: 'p2', name: 'Basile', characterId: 'perso-2', ready: false };
+const basile: Player = { id: 'p2', name: 'Basile', characterId: 'perso-1', ready: false };
 const camille: Player = { id: 'p3', name: 'Camille', characterId: 'perso-3', ready: false };
 
 describe('WaitingMenu', () => {
@@ -346,7 +346,7 @@ describe('WaitingMenu', () => {
   it('affiche le personnage du joueur local dans le sélecteur', () => {
     const screen = new WaitingMenu(() => {}, () => {}, vi.fn(), 'p2');
     screen.setPlayers([alix, basile]);
-    expect(screen.picker.character?.id).toBe('perso-2');
+    expect(screen.picker.character?.id).toBe('perso-1');
   });
 
   it('affiche l’image du personnage de chaque joueur dans son emplacement', () => {

@@ -1,12 +1,9 @@
 /**
  * Catalogue des personnages jouables.
  *
- * Une partie n'accepte qu'un joueur par personnage : chaque personnage a
- * une couleur distinctive, et c'est par elle qu'on garantit que deux
- * joueurs ne peuvent pas avoir « le même perso ». Le catalogue est
- * volontairement une simple liste : pour ajouter un personnage, on ajoute
- * une entrée (l'écran d'attente construit automatiquement la parcelle de
- * sélection à partir de cette liste).
+ * Chaque personnage a une couleur distinctive. Plusieurs joueurs peuvent
+ * porter le même skin. Pour ajouter un skin, déposer sa spritesheet dans
+ * public/assets/skins puis ajouter une entrée à ce catalogue.
  *
  * `sprites` référence la planche d'animations (affichée dans le jeu) ; la
  * grille de découpe de chaque planche sera décrite quand les animations
@@ -29,39 +26,9 @@ export interface Character {
 export const CHARACTERS: readonly Character[] = [
   {
     id: 'perso-1',
-    label: 'Perso 1',
+    label: 'Bomberman',
     color: 0x902058,
-    sprites: 'assets/spriteBombermanNormal.png',
-  },
-  {
-    id: 'perso-2',
-    label: 'Perso 2',
-    color: 0x601030,
-    sprites: 'assets/murCassable.png',
-  },
-  {
-    id: 'perso-3',
-    label: 'Perso 3',
-    color: 0x0040f0,
-    sprites: 'assets/murIncassable.png',
-  },
-  {
-    id: 'perso-4',
-    label: 'Perso 4',
-    color: 0xd02810,
-    sprites: 'assets/sol.png',
-  },
-  {
-    id: 'perso-5',
-    label: 'Perso 5',
-    color: 0x208040,
-    sprites: 'assets/spriteBombermanNormal.png',
-  },
-  {
-    id: 'perso-6',
-    label: 'Perso 6',
-    color: 0x502070,
-    sprites: 'assets/murCassable.png',
+    sprites: 'public/assets/skins/spriteBombermanNormal.png',
   },
 ];
 

@@ -68,10 +68,12 @@ export class CharacterPreviews {
     try {
       const image = await loadImage(url);
       const box = firstCellBox(image);
+      const source = TextureSource.from(image);
+      source.scaleMode = 'nearest';
       this.textures.set(
         id,
         new Texture({
-          source: TextureSource.from(image),
+          source,
           frame: new Rectangle(box.x, box.y, box.width, box.height),
         }),
       );

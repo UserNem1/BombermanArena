@@ -96,6 +96,15 @@ describe("Serveur WebSocket (intégration)", () => {
     jest.restoreAllMocks();
   });
 
+  test("refuse proprement un port déjà utilisé", async () => {
+    jest.resetModules();
+    const secondServer = require("./dist/server");
+
+    await expect(secondServer.startServer(port)).rejects.toMatchObject({
+      code: "EADDRINUSE",
+    });
+  });
+
   describe("Lobby", () => {
     test("JOIN_LOBBY renvoie l'identifiant du joueur et l'état du lobby", async () => {
       const client = await newClient();
@@ -132,7 +141,7 @@ describe("Serveur WebSocket (intégration)", () => {
       ]);
     });
 
-    test("chaque arrivée reçoit un personnage par défaut unique", async () => {
+    test("chaque arrivée reçoit le personnage par défaut", async () => {
       const first = await newClient();
       first.send("JOIN_LOBBY");
       await first.waitFor("JOINED_LOBBY");
@@ -151,7 +160,7 @@ describe("Serveur WebSocket (intégration)", () => {
       );
       expect(secondState.data.players.map((player) => player.characterId)).toEqual([
         "perso-1",
-        "perso-2",
+        "perso-1",
       ]);
     });
 
@@ -287,8 +296,8 @@ describe("Serveur WebSocket (intégration)", () => {
         "POSITION_UPDATED",
         (data) => data.moving === false,
       );
-      // Hitbox de 20px, case de 32px : le joueur ne dépasse pas le bord du mur.
-      expect(stopped.data.y).toBeGreaterThanOrEqual(42);
+      // Hitbox de 32px : le joueur reste exactement au bord de la case.
+      expect(stopped.data.y).toBe(48);
     });
   });
 

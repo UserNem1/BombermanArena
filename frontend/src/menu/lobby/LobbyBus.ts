@@ -114,9 +114,8 @@ export class LobbyBus {
    * Signale l'arrivée d'un joueur dans la salle.
    *
    * Un joueur identifié par le même `id` ne peut pas entrer deux fois, et
-   * un joueur ne peut pas entrer avec un personnage déjà pris (un seul
-   * joueur par perso) : la demande est alors ignorée. Sans personnage
-   * précisé, le premier libre (dans l'ordre du catalogue) est attribué.
+   * Plusieurs joueurs peuvent porter le même skin. Sans personnage
+   * précisé, le premier skin du catalogue est attribué.
    * Le joueur arrive « pas prêt » par défaut (`ready` absent = faux).
    */
   join(player: Player): void {
@@ -126,9 +125,12 @@ export class LobbyBus {
 
     let characterId: string | undefined = player.characterId;
     if (!characterId) {
-      characterId = this.nextFreeCharacter();
+      characterId = this.defaultCharacter();
     }
-    if (!characterId || this.isTaken(characterId)) {
+    if (
+      !characterId ||
+      !CHARACTERS.some((character) => character.id === characterId)
+    ) {
       return;
     }
 
@@ -167,15 +169,18 @@ export class LobbyBus {
   /**
    * Change le personnage d'un joueur.
    *
-   * Règle d'unicité : un personnage déjà porté par un autre joueur est
-   * refusé (aucun effet). Ne notifie pas si le joueur est inconnu ou si le
-   * personnage demandé est déjà le sien.
+   * Ne notifie pas si le joueur est inconnu, si le personnage demandé est
+   * déjà le sien ou si ce personnage n'existe pas dans le catalogue.
    *
    * @returns Vrai si le changement a été appliqué.
    */
   setCharacter(playerId: string, characterId: string): boolean {
     const player = this.players_.find((p) => p.id === playerId);
-    if (!player || player.characterId === characterId || this.isTaken(characterId, playerId)) {
+    if (
+      !player ||
+      player.characterId === characterId ||
+      !CHARACTERS.some((character) => character.id === characterId)
+    ) {
       return false;
     }
     player.characterId = characterId;
@@ -183,16 +188,9 @@ export class LobbyBus {
     return true;
   }
 
-  /** Vrai si le personnage est porté par un joueur présent (hors `exceptId`). */
-  private isTaken(characterId: string, exceptId?: string): boolean {
-    return this.players_.some(
-      (p) => p.id !== exceptId && p.characterId === characterId,
-    );
-  }
-
-  /** Premier personnage du catalogue non encore pris (ordre du roster). */
-  private nextFreeCharacter(): string | undefined {
-    return CHARACTERS.find((c) => !this.isTaken(c.id))?.id;
+  /** Premier personnage du catalogue (ordre du roster). */
+  private defaultCharacter(): string | undefined {
+    return CHARACTERS[0]?.id;
   }
 
   /** Prévient tous les abonnés de l'état courant (liste copiée). */

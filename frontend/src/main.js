@@ -57,12 +57,16 @@ async function main() {
     const app = new Application();
     await app.init({
         resizeTo: window,
+        preference: 'webgl',
+        autoDensity: true,
+        resolution: window.devicePixelRatio || 1,
         background: '#363b3c',
     });
     document.body.appendChild(app.canvas);
     const gameContainer = new Container();
     app.stage.addChild(gameContainer);
-    const spriteSheetTexture = await Assets.load('public/assets/spriteBombermanNormal.png');
+    const spriteSheetTexture = await Assets.load('public/assets/skins/spriteBombermanNormal.png');
+    spriteSheetTexture.source.scaleMode = 'nearest';
     const players = new Map();
     const playerMovements = new Map();
     const network = new NetworkManager(SERVER_URL);

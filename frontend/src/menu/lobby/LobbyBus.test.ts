@@ -12,7 +12,7 @@ import { canStartGame, LobbyBus, MAX_PLAYERS, MIN_PLAYERS, type Player } from '.
 
 /** Joueuses de test, chacune sur son personnage (couleurs distinctes). */
 const alix: Player = { id: 'p1', name: 'Alix', characterId: 'perso-1', ready: false };
-const basile: Player = { id: 'p2', name: 'Basile', characterId: 'perso-2', ready: false };
+const basile: Player = { id: 'p2', name: 'Basile', characterId: 'perso-1', ready: false };
 
 describe('LobbyBus', () => {
   it('démarre avec une salle vide', () => {
@@ -104,7 +104,7 @@ describe('LobbyBus', () => {
     expect(bus.players[0].characterId).toBe('perso-1');
   });
 
-  it('refuse un joueur dont le personnage est déjà pris', () => {
+  it('autorise plusieurs joueurs avec le même personnage', () => {
     const bus = new LobbyBus();
     const listener = vi.fn();
     bus.on(listener);
@@ -112,8 +112,8 @@ describe('LobbyBus', () => {
 
     bus.join({ ...basile, characterId: 'perso-1' });
 
-    expect(bus.players).toEqual([alix]);
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(bus.players).toEqual([alix, { ...basile, characterId: 'perso-1' }]);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it('attribue un personnage libre à un arrivant qui n’en précise pas', () => {
@@ -122,10 +122,10 @@ describe('LobbyBus', () => {
 
     bus.join({ id: 'p2', name: 'Basile', ready: false } as Player);
 
-    expect(bus.players[1].characterId).toBe('perso-2');
+    expect(bus.players[1].characterId).toBe('perso-1');
   });
 
-  it('change le personnage d’un joueur et prévient les abonnés', () => {
+  it('refuse un personnage inconnu', () => {
     const bus = new LobbyBus();
     bus.join(alix);
     bus.join(basile);
@@ -134,19 +134,19 @@ describe('LobbyBus', () => {
 
     const ok = bus.setCharacter(alix.id, 'perso-3');
 
-    expect(ok).toBe(true);
-    expect(bus.players[0].characterId).toBe('perso-3');
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(ok).toBe(false);
+    expect(bus.players[0].characterId).toBe('perso-1');
+    expect(listener).not.toHaveBeenCalled();
   });
 
-  it('refuse un personnage déjà porté par un autre joueur', () => {
+  it('autorise plusieurs joueurs avec le même personnage', () => {
     const bus = new LobbyBus();
     bus.join(alix);
     bus.join(basile);
     const listener = vi.fn();
     bus.on(listener);
 
-    const ok = bus.setCharacter(alix.id, 'perso-2');
+    const ok = bus.setCharacter(alix.id, 'perso-1');
 
     expect(ok).toBe(false);
     expect(bus.players[0].characterId).toBe('perso-1');
@@ -230,7 +230,7 @@ describe('LobbyBus', () => {
       for (const ready of [3, 4]) {
         const bus = new LobbyBus();
         for (let i = 0; i < ready; i++) {
-          bus.join({ id: `p${i}`, name: `J${i}`, characterId: `perso-${i}`, ready: true });
+          bus.join({ id: `p${i}`, name: `J${i}`, characterId: 'perso-1', ready: true });
         }
         expect(bus.canStart).toBe(true);
       }

@@ -58,8 +58,15 @@ wss.on("connection", (socket) => {
  * @returns le port réellement utilisé.
  */
 function startServer(port = DEFAULT_PORT): Promise<number> {
-  return new Promise((resolve) => {
-    server.listen(port, () => {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error): void => {
+      server.off("error", onError);
+      wss.off("error", onError);
+      reject(error);
+    };
+    const onListening = (): void => {
+      server.off("error", onError);
+      wss.off("error", onError);
       let lastTick = performance.now();
       movementTimer = setInterval(() => {
         const now = performance.now();
@@ -72,6 +79,12 @@ function startServer(port = DEFAULT_PORT): Promise<number> {
         typeof address === "object" && address !== null ? address.port : port;
       console.log(`Serveur démarré sur le port ${listeningPort}`);
       resolve(listeningPort);
+    };
+
+    server.once("error", onError);
+    wss.once("error", onError);
+    server.listen(port, () => {
+      onListening();
     });
   });
 }
@@ -98,5 +111,17 @@ function stopServer(): Promise<void> {
 export { startServer, stopServer, wss };
 
 if (require.main === module) {
-  void startServer();
+  void startServer().catch((error: unknown) => {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "EADDRINUSE"
+    ) {
+      console.log(`Serveur déjà démarré sur le port ${DEFAULT_PORT}`);
+      return;
+    }
+    console.error("Impossible de démarrer le serveur :", error);
+    process.exitCode = 1;
+  });
 }

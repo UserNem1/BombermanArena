@@ -91,6 +91,9 @@ async function main(): Promise<void> {
   const app = new Application();
   await app.init({
     resizeTo: window,
+    preference: 'webgl',
+    autoDensity: true,
+    resolution: window.devicePixelRatio || 1,
     background: '#363b3c',
   });
   document.body.appendChild(app.canvas);
@@ -99,8 +102,9 @@ async function main(): Promise<void> {
   app.stage.addChild(gameContainer);
 
   const spriteSheetTexture = await Assets.load(
-    'public/assets/spriteBombermanNormal.png',
+    'public/assets/skins/spriteBombermanNormal.png',
   );
+  spriteSheetTexture.source.scaleMode = 'nearest';
   const players = new Map<string, Player>();
   const playerMovements = new Map<string, PlayerMovement>();
   const network = new NetworkManager(SERVER_URL);

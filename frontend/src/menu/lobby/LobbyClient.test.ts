@@ -43,7 +43,7 @@ const alix: Player = {
 const basile: Player = {
   id: 'p2',
   name: 'Basile',
-  characterId: 'perso-2',
+  characterId: 'perso-1',
   ready: true,
 };
 

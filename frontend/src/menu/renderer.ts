@@ -47,6 +47,7 @@ const app = new Application();
  */
 await app.init({
   resizeTo: window,
+  preference: 'webgl',
   autoDensity: true,
   resolution: window.devicePixelRatio || 1,
   antialias: true,
@@ -67,7 +68,11 @@ applyDisplaySettings(settings, browserDisplay, availableResolutions);
 // casser l'écran : on journalise et Menu retombe sur la grille par défaut.
 let background: Texture | null = null;
 try {
-  background = await Assets.load('assets/menu-background.png');
+  const loadedBackground = await Assets.load(
+    'public/assets/menu-background.png',
+  );
+  loadedBackground.source.scaleMode = 'nearest';
+  background = loadedBackground;
 } catch (error) {
   console.error('[renderer] chargement du fond du menu impossible :', error);
 }

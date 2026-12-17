@@ -15,6 +15,10 @@ const textureByTileId: Record<string, Texture> = {
   rock: await Assets.load('./public/assets/murCassable.png'),
 };
 
+for (const texture of Object.values(textureByTileId)) {
+  texture.source.scaleMode = 'nearest';
+}
+
 export function gridToPixel(gridX: number, gridY: number) {
   return { x: gridX * TILE_SIZE, y: gridY * TILE_SIZE };
 }

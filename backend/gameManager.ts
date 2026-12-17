@@ -8,10 +8,12 @@ import { TileSet } from "./TileSet";
 export type ClientMessage = { type: string; data?: unknown };
 
 const TILE_SIZE = 32;
-const PLAYER_HITBOX_SIZE = 20;
+const PLAYER_HITBOX_SIZE = 32;
 const MAX_MOVEMENT_STEP = 2;
 const MAX_DELTA_MS = 50;
+const ALIGNMENT_SPEED = 120;
 const BOMB_TIMER_SECONDS = 3;
+const DISCONNECT_GRACE_MS = 5000;
 
 interface TileMapSnapshot {
   width: number;
@@ -70,6 +72,7 @@ export class GameManager {
   private readonly movementDirections = new Map<string, Direction>();
   private readonly bombs = new Map<string, PlacedBomb>();
   private readonly bonuses = new Map<string, Bonus>();
+  private readonly pendingDisconnectTimers = new Map<string, NodeJS.Timeout>();
   private readonly tileSet = new TileSet();
   private readonly gridWidth = 21;
   private readonly gridHeight = 13;
@@ -89,7 +92,10 @@ export class GameManager {
    * @param random générateur dans [0, 1[ qui décide des bonus laissés par les
    * murs détruits (injectable pour rendre les tests déterministes).
    */
-  constructor(private readonly random: () => number = Math.random) {}
+  constructor(
+    private readonly random: () => number = Math.random,
+    private readonly disconnectGraceMs = DISCONNECT_GRACE_MS,
+  ) {}
 
   connect(
     connectionId: string,
@@ -104,8 +110,27 @@ export class GameManager {
   }
 
   disconnect(connectionId: string, nombre_joueurs: number): void {
+    const playerId = this.connectionPlayers.get(connectionId);
     this.clients.delete(connectionId);
     this.connectionPlayers.delete(connectionId);
+    if (
+      playerId &&
+      this.gameState === "IN_GAME" &&
+      this.players.has(playerId)
+    ) {
+      const timeout = setTimeout(() => {
+        this.pendingDisconnectTimers.delete(playerId);
+        const isReconnected = [...this.connectionPlayers.values()].some(
+          (connectedPlayerId) => connectedPlayerId === playerId,
+        );
+        if (isReconnected || !this.players.has(playerId)) return;
+
+        this.removePlayer(playerId);
+        this.broadcast("GAME_STATE", this.getGameState());
+      }, this.disconnectGraceMs);
+      timeout.unref?.();
+      this.pendingDisconnectTimers.set(playerId, timeout);
+    }
     console.log(
       `Client déconnecté ID: ${connectionId} (${nombre_joueurs} connecté(s))`,
     );
@@ -281,7 +306,7 @@ export class GameManager {
       (spawn.y + 0.5) * TILE_SIZE,
       name || `Player ${this.players.size + 1}`,
     );
-    player.characterId = `perso-${this.players.size + 1}`;
+    player.characterId = "perso-1";
     this.players.set(playerId, player);
     this.send(socket, "JOINED_LOBBY", { id: playerId, name: player.name });
     this.broadcastLobbyState();
@@ -331,12 +356,9 @@ export class GameManager {
     const characterIds = [...this.players.values()].map(
       (player) => player.characterId,
     );
-    if (
-      characterIds.some((characterId) => characterId.length === 0) ||
-      new Set(characterIds).size !== characterIds.length
-    ) {
+    if (characterIds.some((characterId) => characterId.length === 0)) {
       this.send(socket, "ERROR", {
-        message: "Chaque joueur doit avoir un personnage unique",
+        message: "Chaque joueur doit avoir un personnage",
       });
       return;
     }
@@ -364,6 +386,11 @@ export class GameManager {
       return;
     }
 
+    const pendingTimeout = this.pendingDisconnectTimers.get(playerId);
+    if (pendingTimeout) {
+      clearTimeout(pendingTimeout);
+      this.pendingDisconnectTimers.delete(playerId);
+    }
     this.connectionPlayers.set(connectionId, playerId);
     if (this.gameState === "LOBBY") {
       this.send(socket, "RECONNECTED_LOBBY", {
@@ -424,16 +451,6 @@ export class GameManager {
       return;
     }
     const characterId = data.characterId.trim();
-    const duplicate = [...this.players.values()].some(
-      (candidate) =>
-        candidate.id !== playerId && candidate.characterId === characterId,
-    );
-    if (duplicate) {
-      this.send(socket, "ERROR", {
-        message: "Ce personnage est déjà choisi",
-      });
-      return;
-    }
     player.characterId = characterId;
     player.ready = false;
     this.broadcastLobbyState();
@@ -525,6 +542,7 @@ export class GameManager {
       const distance = player.speed * seconds;
       const steps = Math.ceil(distance / MAX_MOVEMENT_STEP);
       const stepDistance = distance / steps;
+      const alignmentDistance = (ALIGNMENT_SPEED * seconds) / steps;
 
       let moved = false;
       for (let step = 0; step < steps; step++) {
@@ -532,17 +550,26 @@ export class GameManager {
         const previousY = player.y;
         player.move(direction, stepDistance);
         if (
-          !this.gameMap.isAreaWalkable(
-            player.x,
-            player.y,
-            PLAYER_HITBOX_SIZE,
-            PLAYER_HITBOX_SIZE,
-            TILE_SIZE,
-          )
+          !this.isPlayerWalkable(player)
         ) {
           player.x = previousX;
           player.y = previousY;
-          break;
+          const aligned = this.alignToLane(
+            player,
+            direction,
+            alignmentDistance,
+          );
+          if (!aligned) break;
+
+          const alignedX = player.x;
+          const alignedY = player.y;
+          moved = true;
+          player.move(direction, stepDistance);
+          if (!this.isPlayerWalkable(player)) {
+            player.x = alignedX;
+            player.y = alignedY;
+            break;
+          }
         }
         moved = true;
       }
@@ -555,6 +582,50 @@ export class GameManager {
         this.broadcastPosition(player, false);
       }
     }
+  }
+
+  private isPlayerWalkable(player: Player): boolean {
+    return this.gameMap.isAreaWalkable(
+      player.x,
+      player.y,
+      PLAYER_HITBOX_SIZE,
+      PLAYER_HITBOX_SIZE,
+      TILE_SIZE,
+    );
+  }
+
+  private alignToLane(
+    player: Player,
+    direction: Direction,
+    alignmentDistance: number,
+  ): boolean {
+    const isHorizontal = direction === "left" || direction === "right";
+    const position = isHorizontal ? player.y : player.x;
+    const laneCenter =
+      Math.round((position - TILE_SIZE / 2) / TILE_SIZE) * TILE_SIZE +
+      TILE_SIZE / 2;
+    const delta = laneCenter - position;
+    if (Math.abs(delta) < 0.0001) return false;
+
+    const previous = position;
+    const next =
+      position +
+      Math.sign(delta) * Math.min(Math.abs(delta), alignmentDistance);
+    if (isHorizontal) {
+      player.y = next;
+    } else {
+      player.x = next;
+    }
+    if (!this.isPlayerWalkable(player)) {
+      if (isHorizontal) {
+        player.y = previous;
+      } else {
+        player.x = previous;
+      }
+      return false;
+    }
+
+    return true;
   }
 
   private placeBomb(playerId: string, socket: WebSocket): void {
@@ -758,6 +829,11 @@ export class GameManager {
 
   /** Retire un joueur ; arrête la partie s'il n'en reste plus assez. */
   private removePlayer(playerId: string): void {
+    const pendingTimeout = this.pendingDisconnectTimers.get(playerId);
+    if (pendingTimeout) {
+      clearTimeout(pendingTimeout);
+      this.pendingDisconnectTimers.delete(playerId);
+    }
     const existed = this.players.delete(playerId);
     this.movementDirections.delete(playerId);
     if (this.players.size === 0) {

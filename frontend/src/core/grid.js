@@ -5,6 +5,9 @@ const textureByTileId = {
     wall: await Assets.load('./public/assets/murIncassable.png'),
     rock: await Assets.load('./public/assets/murCassable.png'),
 };
+for (const texture of Object.values(textureByTileId)) {
+    texture.source.scaleMode = 'nearest';
+}
 export function gridToPixel(gridX, gridY) {
     return { x: gridX * TILE_SIZE, y: gridY * TILE_SIZE };
 }

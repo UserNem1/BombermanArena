@@ -1,4 +1,22 @@
 const { GameManager } = require("./dist/gameManager");
+const { Tile } = require("./dist/Tile");
+const { TileMap } = require("./dist/TileMap");
+
+const TILE_SIZE = 32;
+const floor = new Tile("floor", true, false, false);
+const wall = new Tile("wall", false, false, true);
+
+function createTileMap(width, height) {
+  return new TileMap(
+    Array.from({ length: height }, (_, y) =>
+      Array.from({ length: width }, (_, x) =>
+        x === 0 || y === 0 || x === width - 1 || y === height - 1
+          ? wall
+          : floor,
+      ),
+    ),
+  );
+}
 
 class MockSocket {
   readyState = 1;
@@ -23,6 +41,7 @@ describe("GameManager", () => {
       type: "SET_CHARACTER",
       data: { characterId: "bomber" },
     });
+
     gameManager.handleMessage("player-2", {
       type: "SET_CHARACTER",
       data: { characterId: "pirate" },
@@ -81,9 +100,8 @@ describe("GameManager", () => {
     const position = socket.messages
       .filter((message) => message.type === "POSITION_UPDATED")
       .at(-1);
-    expect(position.data.x).toBeCloseTo(51);
-    expect(position.data.y).toBeGreaterThanOrEqual(42);
-    expect(position.data.y).toBeLessThan(44);
+    expect(position.data.x).toBeCloseTo(48);
+    expect(position.data.y).toBe(48);
 
     gameManager.handleMessage("player-1", { type: "STOP_MOVE" });
 
@@ -91,6 +109,49 @@ describe("GameManager", () => {
       type: "POSITION_UPDATED",
       data: { id: "player-1", direction: "up", moving: false },
     });
+  });
+
+  it("se réaligne sur la case lorsqu un coin de mur bloque le passage", () => {
+    const gameManager = new GameManager();
+    const first = new MockSocket();
+    const second = new MockSocket();
+    gameManager.connect("player-1", first, 1);
+    gameManager.connect("player-2", second, 2);
+    gameManager.handleMessage("player-1", { type: "JOIN_LOBBY" });
+    gameManager.handleMessage("player-2", { type: "JOIN_LOBBY" });
+    for (const id of ["player-1", "player-2"]) {
+      gameManager.handleMessage(id, {
+        type: "SET_CHARACTER",
+        data: { characterId: `character-${id}` },
+      });
+      gameManager.handleMessage(id, {
+        type: "SET_READY",
+        data: { ready: true },
+      });
+    }
+    gameManager.handleMessage("player-1", { type: "START_GAME" });
+
+    gameManager.gameMap = createTileMap(11, 7);
+    gameManager.gameMap.setTile(4, 2, wall);
+    const player = gameManager.players.get("player-1");
+    player.x = 3.5 * TILE_SIZE;
+    player.y = 3.5 * TILE_SIZE - 15;
+
+    gameManager.handleMessage("player-1", {
+      type: "MOVE",
+      data: { direction: "right" },
+    });
+    gameManager.updateMovement(50);
+
+    expect(player.x).toBe(3.5 * TILE_SIZE);
+    expect(player.y).toBeGreaterThan(3.5 * TILE_SIZE - 15);
+    expect(player.y).toBeLessThan(3.5 * TILE_SIZE);
+
+    for (let tick = 0; tick < 20; tick++) {
+      gameManager.updateMovement(50);
+    }
+    expect(player.x).toBeGreaterThan(3.5 * TILE_SIZE);
+    expect(player.y).toBe(3.5 * TILE_SIZE);
   });
 
   it("valide les règles du lobby et démarre avec la map choisie", () => {
@@ -111,13 +172,13 @@ describe("GameManager", () => {
       data: { characterId: "bomber" },
     });
     expect(second.messages.at(-1)).toMatchObject({
-      type: "ERROR",
-      data: { message: "Ce personnage est déjà choisi" },
-    });
-
-    gameManager.handleMessage("player-2", {
-      type: "SET_CHARACTER",
-      data: { characterId: "pirate" },
+      type: "LOBBY_STATE",
+      data: {
+        players: [
+          { id: "player-1", characterId: "bomber" },
+          { id: "player-2", characterId: "bomber" },
+        ],
+      },
     });
     gameManager.handleMessage("player-1", {
       type: "SET_READY",
@@ -157,7 +218,7 @@ describe("GameManager", () => {
     });
   });
 
-  it("reconnecte un joueur au lobby puis à la partie", () => {
+  it("reconnecte au lobby puis retire un joueur quitté en partie", () => {
     const gameManager = new GameManager();
     const first = new MockSocket();
     const second = new MockSocket();
@@ -226,5 +287,34 @@ describe("GameManager", () => {
       type: "IN_GAME",
       data: { mapId: "classic" },
     });
+  });
+
+  it("retire définitivement un joueur après le délai de reconnexion", () => {
+    jest.useFakeTimers();
+    const gameManager = new GameManager(undefined, 100);
+    const first = new MockSocket();
+    const second = new MockSocket();
+    gameManager.connect("player-1", first, 1);
+    gameManager.connect("player-2", second, 2);
+    gameManager.handleMessage("player-1", { type: "JOIN_LOBBY" });
+    gameManager.handleMessage("player-2", { type: "JOIN_LOBBY" });
+    for (const id of ["player-1", "player-2"]) {
+      gameManager.handleMessage(id, {
+        type: "SET_CHARACTER",
+        data: { characterId: `character-${id}` },
+      });
+      gameManager.handleMessage(id, {
+        type: "SET_READY",
+        data: { ready: true },
+      });
+    }
+    gameManager.handleMessage("player-1", { type: "START_GAME" });
+
+    gameManager.disconnect("player-1", 1);
+    expect(gameManager.players.has("player-1")).toBe(true);
+
+    jest.advanceTimersByTime(100);
+    expect(gameManager.players.has("player-1")).toBe(false);
+    jest.useRealTimers();
   });
 });

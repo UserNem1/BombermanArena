@@ -17,12 +17,22 @@ export class HUD extends Container {
             fontFamily: 'Arial',
         });
         // Compteur de kills
-        this.killText = new Text({ text: 'Kills: 0', style });
+        this.killText = new Text({
+            text: 'Kills: 0',
+            style,
+            resolution: 2,
+            textureStyle: { scaleMode: 'nearest' },
+        });
         this.killText.x = 20;
         this.killText.y = 14;
         this.addChild(this.killText);
         // Timer (positionné au centre)
-        this.timeText = new Text({ text: '02:00', style });
+        this.timeText = new Text({
+            text: '02:00',
+            style,
+            resolution: 2,
+            textureStyle: { scaleMode: 'nearest' },
+        });
         this.timeText.x = screenWidth / 2 - 30;
         this.timeText.y = 14;
         this.addChild(this.timeText);
