@@ -16,8 +16,6 @@ export default tseslint.config(
       "backend/Tile.js",
       "backend/TileMap.js",
       "backend/TileSet.js",
-      // Ancien fichier mort, à supprimer lors du nettoyage.
-      "backend/gameManager.js",
     ],
   },
   js.configs.recommended,

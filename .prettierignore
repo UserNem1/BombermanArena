@@ -7,4 +7,3 @@ package-lock.json
 backend/Tile.js
 backend/TileMap.js
 backend/TileSet.js
-backend/gameManager.js
