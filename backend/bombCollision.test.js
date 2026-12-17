@@ -9,7 +9,7 @@ const wall = new Tile("wall", false, false, true);
 /** Partie en cours à 2 joueurs, sur une carte vide de 11x7 entourée de murs. */
 function setup() {
   const gameManager = new GameManager();
-  gameManager.gameMap = new TileMap(
+  gameManager.world.gameMap = new TileMap(
     Array.from({ length: 7 }, (_, y) =>
       Array.from({ length: 11 }, (_, x) =>
         x === 0 || y === 0 || x === 10 || y === 6 ? wall : floor,
@@ -20,9 +20,9 @@ function setup() {
     gameManager.connect(id, { readyState: 1, send() {} }, 0);
     gameManager.handleMessage(id, { type: "JOIN_LOBBY" });
   }
-  gameManager.gameState = "IN_GAME";
+  gameManager.world.gameState = "IN_GAME";
 
-  const player = (id) => gameManager.players.get(id);
+  const player = (id) => gameManager.world.players.get(id);
   const teleport = (id, x, y) => {
     player(id).x = (x + 0.5) * TILE_SIZE;
     player(id).y = (y + 0.5) * TILE_SIZE;

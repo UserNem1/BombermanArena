@@ -38,7 +38,7 @@ describe("GameManager : snapshot GAME_STATE", () => {
 
   test("les bombes posées sont incluses, avec leur propriétaire", () => {
     const { gameManager, requestState } = setup();
-    gameManager.gameState = "IN_GAME";
+    gameManager.world.gameState = "IN_GAME";
     gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
 
     expect(requestState().data.bombs).toEqual([
@@ -48,7 +48,7 @@ describe("GameManager : snapshot GAME_STATE", () => {
 
   test("les bonus au sol sont inclus", () => {
     const { gameManager, requestState } = setup();
-    gameManager.bonuses.set("4,3", { kind: "speed", x: 4, y: 3 });
+    gameManager.world.bonuses.set("4,3", { kind: "speed", x: 4, y: 3 });
 
     expect(requestState().data.bonuses).toEqual([
       { kind: "speed", x: 4, y: 3 },
@@ -57,7 +57,7 @@ describe("GameManager : snapshot GAME_STATE", () => {
 
   test("les joueurs indiquent s'ils sont vivants et leurs statistiques", () => {
     const { gameManager, requestState } = setup();
-    const player = gameManager.players.get("p1");
+    const player = gameManager.world.players.get("p1");
     player.applyBonus("range");
     player.die();
 
@@ -76,13 +76,13 @@ describe("GameManager : snapshot GAME_STATE", () => {
 
   test("les murs détruits apparaissent comme du sol", () => {
     const { gameManager, requestState } = setup();
-    const { tiles } = gameManager.gameMap;
+    const { tiles } = gameManager.world.gameMap;
     const y = tiles.findIndex((row) => row.some((tile) => tile.breakable));
     const x = tiles[y].findIndex((tile) => tile.breakable);
-    gameManager.gameMap.destroyTile(
+    gameManager.world.gameMap.destroyTile(
       x,
       y,
-      gameManager.tileSet.get_tile("floor"),
+      gameManager.world.tileSet.get_tile("floor"),
     );
 
     expect(requestState().data.map.tiles[y][x]).toBe("floor");

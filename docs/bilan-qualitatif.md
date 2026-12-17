@@ -18,7 +18,6 @@
 
 ## Dette technique et limites connues
 
-- `GameManager` regroupe lobby, déplacements, bombes, bonus et diffusion : il gagnerait à être découpé.
 - La salle d'attente du menu fonctionne avec des données simulées et n'est pas encore reliée au serveur.
 - L'écran de jeu n'affiche pas encore les bombes, les explosions ni les bonus, pourtant gérés et diffusés par le serveur.
 - L'écran de jeu ne redessine pas la carte au début d'une deuxième partie.

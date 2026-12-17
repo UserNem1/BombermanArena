@@ -39,7 +39,7 @@ describe("GameManager", () => {
 
     gameManager.connect("player-2", new MockSocket(), 2);
     gameManager.handleMessage("player-2", { type: "JOIN_LOBBY" });
-    for (const id of gameManager.players.keys()) {
+    for (const id of gameManager.world.players.keys()) {
       gameManager.handleMessage(id, {
         type: "SET_READY",
         data: { ready: true },

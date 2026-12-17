@@ -8,7 +8,7 @@ function join(gameManager, id) {
 }
 
 function positionOf(gameManager, id) {
-  const { x, y } = gameManager.players.get(id);
+  const { x, y } = gameManager.world.players.get(id);
   return { x, y };
 }
 
@@ -54,7 +54,7 @@ describe("GameManager : points d'apparition", () => {
 
       join(gameManager, "nouveau");
 
-      const positions = [...gameManager.players.keys()].map((id) =>
+      const positions = [...gameManager.world.players.keys()].map((id) =>
         JSON.stringify(positionOf(gameManager, id)),
       );
       expect(new Set(positions).size).toBe(4);
