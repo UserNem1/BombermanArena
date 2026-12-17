@@ -49,6 +49,9 @@ function startGame(count) {
     gameManager.connect(`p${index}`, socket, index);
     gameManager.handleMessage(`p${index}`, { type: "JOIN_LOBBY" });
   }
+  for (const id of gameManager.players.keys()) {
+    gameManager.handleMessage(id, { type: "SET_READY", data: { ready: true } });
+  }
   gameManager.handleMessage("p1", { type: "START_GAME" });
   return { gameManager, sockets };
 }
@@ -235,6 +238,9 @@ describe("GameManager : élimination et fin de partie", () => {
     expect(gameManager.players.get("p2").isAlive).toBe(true);
     expect(gameManager.players.get("p1").x).toBe(48);
 
+    for (const id of gameManager.players.keys()) {
+      gameManager.handleMessage(id, { type: "SET_READY", data: { ready: true } });
+    }
     gameManager.handleMessage("p1", { type: "START_GAME" });
     expect(sockets[0].ofType("IN_GAME")).toHaveLength(2);
   });
