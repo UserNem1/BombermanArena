@@ -14,13 +14,16 @@ export interface Blast {
   destroyed: TilePosition[];
 }
 
+/** Grille de jeu, indexée par ligne puis par colonne (`tiles[y][x]`). */
 export class TileMap {
   constructor(public readonly tiles: Tile[][] = []) {}
 
+  /** @returns la case en (x, y), ou `null` en dehors de la grille. */
   getTile(x: number, y: number): Tile | null {
     return this.tiles[y]?.[x] ?? null;
   }
 
+  /** Remplace la case en (x, y). Sans effet en dehors de la grille. */
   setTile(x: number, y: number, tile: Tile): void {
     const row = this.tiles[y];
     if (row && x >= 0 && x < row.length) {
@@ -28,10 +31,20 @@ export class TileMap {
     }
   }
 
+  /** Vrai si la case existe et qu'on peut marcher dessus. */
   isWalkable(x: number, y: number): boolean {
     return this.getTile(x, y)?.walkable ?? false;
   }
 
+  /**
+   * Vérifie qu'un rectangle ne recouvre aucune case solide.
+   * @param centerX abscisse du centre, en pixels.
+   * @param centerY ordonnée du centre, en pixels.
+   * @param width largeur du rectangle, en pixels.
+   * @param height hauteur du rectangle, en pixels.
+   * @param tileSize côté d'une case, en pixels.
+   * @returns faux si une case est solide, hors grille, ou si une valeur est invalide.
+   */
   isAreaWalkable(
     centerX: number,
     centerY: number,
@@ -64,6 +77,7 @@ export class TileMap {
     return true;
   }
 
+  /** Vrai si la case existe et qu'une explosion peut la détruire. */
   idBreakable(x: number, y: number): boolean {
     return this.getTile(x, y)?.breakable ?? false;
   }

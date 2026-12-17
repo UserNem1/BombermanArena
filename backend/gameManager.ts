@@ -6,6 +6,7 @@ import { Player, type Direction } from "./Player";
 import { TileMap, type TilePosition } from "./TileMap";
 import { TileSet } from "./TileSet";
 
+/** Enveloppe JSON de tout message envoyé par un client. */
 export type ClientMessage = { type: string; data?: unknown };
 
 const TILE_SIZE = 32;
@@ -46,10 +47,12 @@ interface GameStateSnapshot {
   bonuses: Bonus[];
 }
 
+/** Vrai si la valeur est un objet non nul, dont on peut lire les propriétés. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** Vrai si la valeur est une direction de déplacement valide. */
 function isDirection(value: unknown): value is Direction {
   return (
     value === "up" || value === "down" || value === "left" || value === "right"
@@ -61,10 +64,16 @@ interface PlacedBomb {
   timeout: NodeJS.Timeout;
 }
 
+/** Clé d'indexation d'une case dans les Map de bombes et de bonus. */
 function tileKey({ x, y }: TilePosition): string {
   return `${x},${y}`;
 }
 
+/**
+ * Autorité de la partie : détient l'état du jeu, applique les règles
+ * (déplacements, bombes, bonus, fin de partie) et diffuse les changements
+ * aux clients connectés.
+ */
 export class GameManager {
   private readonly clients = new Map<string, WebSocket>();
   private readonly players = new Map<string, Player>();
@@ -90,6 +99,12 @@ export class GameManager {
    */
   constructor(private readonly random: () => number = Math.random) {}
 
+  /**
+   * Enregistre un client. Il ne devient un joueur qu'après `JOIN_LOBBY`.
+   * @param playerId identifiant attribué par le serveur.
+   * @param socket connexion WebSocket du client.
+   * @param nombre_joueurs nombre de clients connectés, pour le journal.
+   */
   connect(playerId: string, socket: WebSocket, nombre_joueurs: number): void {
     this.clients.set(playerId, socket);
     console.log(
@@ -97,6 +112,11 @@ export class GameManager {
     );
   }
 
+  /**
+   * Oublie un client et retire son joueur du lobby ou de la partie.
+   * @param playerId identifiant du client parti.
+   * @param nombre_joueurs nombre de clients connectés, pour le journal.
+   */
   disconnect(playerId: string, nombre_joueurs: number): void {
     this.clients.delete(playerId);
     this.removePlayer(playerId);
@@ -106,6 +126,12 @@ export class GameManager {
     );
   }
 
+  /**
+   * Point d'entrée des messages clients : route la commande selon son type.
+   * Accepte aussi les commandes enveloppées dans un message `IN_GAME`.
+   * @param playerId identifiant de l'expéditeur.
+   * @param message message déjà désérialisé.
+   */
   handleMessage(playerId: string, message: ClientMessage): void {
     const socket = this.clients.get(playerId);
     if (!socket) return;
@@ -162,6 +188,7 @@ export class GameManager {
     }
   }
 
+  /** Génère une grille : bordure, piliers fixes et 20 murs cassables hors des zones de départ. */
   private createMap(): TileMap["tiles"] {
     const floor = this.tileSet.get_tile("floor");
     const wall = this.tileSet.get_tile("wall");
@@ -200,6 +227,7 @@ export class GameManager {
     return tiles;
   }
 
+  /** Construit le snapshot sérialisable de la partie. */
   private getGameState(): GameStateSnapshot {
     const tiles = this.gameMap.tiles;
     return {
@@ -231,6 +259,7 @@ export class GameManager {
     };
   }
 
+  /** Inscrit le client comme joueur, s'il reste une place et que la partie n'a pas commencé. */
   private joinLobby(playerId: string, socket: WebSocket): void {
     if (this.gameState !== "LOBBY") {
       this.send(socket, "ERROR", { message: "Partie en cours" });
@@ -262,6 +291,7 @@ export class GameManager {
     this.broadcastLobby();
   }
 
+  /** Vrai si un joueur inscrit porte déjà ce personnage. */
   private isCharacterTaken(characterId: string): boolean {
     return [...this.players.values()].some(
       (player) => player.characterId === characterId,
@@ -329,6 +359,7 @@ export class GameManager {
     }
   }
 
+  /** Diffuse la composition actuelle de la salle d'attente. */
   private broadcastLobby(): void {
     const players: LobbyPlayer[] = [...this.players.values()].map(
       ({ id, name, characterId, ready }) => ({ id, name, characterId, ready }),
@@ -353,6 +384,7 @@ export class GameManager {
     );
   }
 
+  /** Lance la partie si le demandeur est inscrit et que 2 joueurs ou plus sont tous prêts. */
   private startGame(playerId: string, socket: WebSocket): void {
     if (this.gameState !== "LOBBY") {
       this.send(socket, "ERROR", { message: "Partie en cours" });
@@ -378,6 +410,7 @@ export class GameManager {
     this.broadcast("IN_GAME");
   }
 
+  /** Enregistre la direction demandée ; le déplacement est appliqué par `updateMovement`. */
   private startMoving(
     playerId: string,
     socket: WebSocket,
@@ -406,6 +439,7 @@ export class GameManager {
     }
   }
 
+  /** Arrête le déplacement du joueur et diffuse sa position finale. */
   private stopMoving(playerId: string, socket: WebSocket): void {
     const player = this.players.get(playerId);
     if (this.gameState !== "IN_GAME" || !player) {
@@ -418,6 +452,11 @@ export class GameManager {
     }
   }
 
+  /**
+   * Fait avancer les joueurs en mouvement. Le trajet est découpé en petits pas
+   * pour ne pas traverser un obstacle entre deux ticks.
+   * @param deltaMs temps écoulé depuis le tick précédent, en millisecondes (plafonné).
+   */
   updateMovement(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
 
@@ -485,6 +524,7 @@ export class GameManager {
     );
   }
 
+  /** Pose une bombe sur la case du joueur, dans la limite de son quota, et arme son minuteur. */
   private placeBomb(playerId: string, socket: WebSocket): void {
     const player = this.players.get(playerId);
     if (this.gameState !== "IN_GAME" || !player) {
@@ -695,6 +735,7 @@ export class GameManager {
     this.bombs.clear();
   }
 
+  /** Diffuse la position d'un joueur à tous les clients. */
   private broadcastPosition(player: Player, moving: boolean): void {
     this.broadcast("POSITION_UPDATED", {
       id: player.id,
@@ -705,6 +746,7 @@ export class GameManager {
     });
   }
 
+  /** Envoie un message à un seul client, si sa connexion est ouverte. */
   private send(socket: WebSocket, type: string, data?: unknown): void {
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(
@@ -713,6 +755,7 @@ export class GameManager {
     }
   }
 
+  /** Envoie un message à tous les clients dont la connexion est ouverte. */
   private broadcast(type: string, data?: unknown): void {
     const payload = JSON.stringify(
       data === undefined ? { type } : { type, data },
