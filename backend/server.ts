@@ -47,6 +47,12 @@ wss.on("connection", (socket) => {
     }
   });
 
+  // Sans écouteur, une trame invalide émet une erreur non gérée qui arrête
+  // tout le processus. `ws` ferme lui-même la connexion fautive.
+  socket.on("error", (error) => {
+    console.error(`Erreur WebSocket (${playerId}) : ${error.message}`);
+  });
+
   socket.on("close", () => {
     gameManager.disconnect(playerId, wss.clients.size);
   });
