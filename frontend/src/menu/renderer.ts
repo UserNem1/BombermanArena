@@ -11,7 +11,7 @@
  * `previews`).
  */
 
-import { Application, Assets, Container, Texture } from 'pixi.js';
+import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './design.js';
 import { Menu } from './screens/Menu.js';
 import { WaitingMenu } from './screens/WaitingMenu.js';
@@ -64,10 +64,40 @@ applyDisplaySettings(settings, browserDisplay, availableResolutions);
 // casser l'écran : on journalise et Menu retombe sur la grille par défaut.
 let background: Texture | null = null;
 try {
-  background = await Assets.load('assets/menu-background.png');
+  background = await Assets.load('./public/assets/menu-background.png');
 } catch (error) {
   console.error('[renderer] chargement du fond du menu impossible :', error);
 }
+
+/**
+ * Fonds des écrans qui ne sont pas le menu principal. Le menu gère le sien
+ * lui-même (`Menu.coverBackdrop`) ; les écrans d'options reçoivent ici la
+ * même image, placée derrière leur contenu et recadrée par `layout()`.
+ */
+const screenBackdrops = new Map<Container, Sprite>();
+const addBackdrop = (screen: Container): void => {
+  if (!background) return;
+  const sprite = new Sprite(background);
+  sprite.anchor.set(0.5);
+  screen.addChildAt(sprite, 0);
+  screenBackdrops.set(screen, sprite);
+};
+
+/** Étire le fond d'un écran pour couvrir la zone visible (repère de l'écran). */
+const coverScreen = (
+  screen: Container,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void => {
+  const sprite = screenBackdrops.get(screen);
+  if (!sprite) return;
+  const image = sprite.texture;
+  const cover = Math.max(width / image.width, height / image.height);
+  sprite.setSize(image.width * cover, image.height * cover);
+  sprite.position.set(x + width / 2, y + height / 2);
+};
 
 // Aperçus des personnages (première pose de chaque planche) : l'écran
 // d'attente demande une image par joueur à cette fabrique.
@@ -84,6 +114,34 @@ const mock = new LobbyMock(lobby, ['LeBGdu80', 'Bread', 'Joe', 'Bob'], 900);
 
 // Écrans créés à l'avance, puis un seul est monté sur la scène à la fois.
 const menu = new Menu(background ?? undefined, showWaiting, showOptions);
+
+// Démonstration animée : le personnage traverse l'écran, saute puis
+// disparaît en boucle. Avec un fond, il est placé DANS l'image : il garde
+// ainsi sa position par rapport au décor quand la fenêtre change de
+// taille. Sans fond, il reste dans l'espace de conception, sous le texte.
+// Un échec de chargement ne doit pas casser le menu : on journalise et
+// on continue sans la démo.
+let demo: AnimationPersonnageMenu | null = null;
+try {
+  demo = await AnimationPersonnageMenu.load('public/assets/spriteBombermanNormal.png');
+  if (background) {
+    const charWrapper = new Container();
+    charWrapper.scale.set(
+      background.width / DESIGN_WIDTH,
+      background.height / DESIGN_HEIGHT,
+    );
+    // Le fond a son ancre au centre : on ramène le repère de conception
+    // dans le coin haut-gauche de l'image.
+    charWrapper.position.set(-background.width / 2, -background.height / 2);
+    charWrapper.addChild(demo);
+    menu.addToBackdrop(charWrapper);
+  } else {
+    menu.addChildAt(demo, 1);
+  }
+} catch (error) {
+  console.error('[renderer] chargement du perso impossible :', error);
+}
+
 const waiting = new WaitingMenu(
   showMenu,
   toggleReady,
@@ -105,6 +163,9 @@ const display = new DisplaySettings({
 });
 const sound = new SoundSettings({ settings, onBack: showOptions });
 const controls = new ControlsSettings({ settings, onBack: showOptions });
+
+// Les écrans d'options et leurs sous-écrans partagent le fond du menu.
+[options, display, sound, controls].forEach(addBackdrop);
 
 lobby.on((players) => waiting.setPlayers(players));
 void previews.load().then(() => waiting.setPlayers(lobby.players));
@@ -193,25 +254,41 @@ let lastTime = performance.now();
 app.ticker.add(() => {
   const now = performance.now();
   if (menu.parent) {
-    lastTime = now;
+    demo?.update((now - lastTime) / 1000);
   }
+  lastTime = now;
 });
 
 // Met l'interface à l'échelle et la centre dans la fenêtre.
 /**
- * On calcule le plus petit facteur d'échelle qui fait tenir tout l'espace
- * de conception (1280x720) dans la fenêtre, puis on décale l'écran courant
- * pour le centrer. L'interface reste ainsi complète et proportionnée,
- * quelle que soit la résolution ou le format de la fenêtre.
+ * On calcule le plus grand facteur d'échelle qui remplit la fenêtre avec
+ * l'espace de conception (1280x720), puis on centre l'écran courant. Ainsi
+ * le fond, les boutons et le personnage suivent la même mise à l'échelle :
+ * aucun ne continue de rétrécir alors que les autres se sont arrêtés.
+ * Sur un format très éloigné du 16:9, le débordement est recadré autour
+ * du centre, où se trouve l'essentiel de l'interface.
  */
 const layout = (): void => {
   const { width, height } = app.screen;
-  const scale = Math.min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+  const scale = Math.max(width / DESIGN_WIDTH, height / DESIGN_HEIGHT);
+  const offsetX = (width - DESIGN_WIDTH * scale) / 2;
+  const offsetY = (height - DESIGN_HEIGHT * scale) / 2;
   current.scale.set(scale);
-  current.position.set(
-    (width - DESIGN_WIDTH * scale) / 2,
-    (height - DESIGN_HEIGHT * scale) / 2,
-  );
+  current.position.set(offsetX, offsetY);
+
+  // Le fond couvre toute la fenêtre : la zone visible est convertie dans
+  // le repère de l'écran affiché (menu ou options).
+  const area: [number, number, number, number] = [
+    -offsetX / scale,
+    -offsetY / scale,
+    width / scale,
+    height / scale,
+  ];
+  if (current === menu) {
+    menu.coverBackdrop(...area);
+  } else {
+    coverScreen(current, ...area);
+  }
 };
 
 // Recalcule la disposition à chaque redimensionnement, puis une fois au départ.

@@ -31,37 +31,37 @@ export const CHARACTERS: readonly Character[] = [
     id: 'perso-1',
     label: 'Perso 1',
     color: 0x902058,
-    sprites: 'assets/spriteBombermanNormal.png',
+    sprites: 'public/assets/spriteBombermanNormal.png',
   },
   {
     id: 'perso-2',
     label: 'Perso 2',
     color: 0x601030,
-    sprites: 'assets/murCassable.png',
+    sprites: 'public/assets/murCassable.png',
   },
   {
     id: 'perso-3',
     label: 'Perso 3',
     color: 0x0040f0,
-    sprites: 'assets/murIncassable.png',
+    sprites: 'public/assets/murIncassable.png',
   },
   {
     id: 'perso-4',
     label: 'Perso 4',
     color: 0xd02810,
-    sprites: 'assets/sol.png',
+    sprites: 'public/assets/sol.png',
   },
   {
     id: 'perso-5',
     label: 'Perso 5',
     color: 0x208040,
-    sprites: 'assets/spriteBombermanNormal.png',
+    sprites: 'public/assets/spriteBombermanNormal.png',
   },
   {
     id: 'perso-6',
     label: 'Perso 6',
     color: 0x502070,
-    sprites: 'assets/murCassable.png',
+    sprites: 'public/assets/murCassable.png',
   },
 ];
 

@@ -9,7 +9,6 @@
 
 import { Container, Text } from 'pixi.js';
 import { Button } from '../components/Button.js';
-import { Grid } from '../components/Grid.js';
 import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, titleStyle } from '../design.js';
 
 /** Couleur du titre et du contour (tokens du menu). */
@@ -36,8 +35,7 @@ export class Options extends Container {
   constructor(handlers: OptionsHandlers) {
     super();
 
-    // Décor de fond identique aux autres écrans : la grille de l'arène.
-    this.addChild(new Grid());
+    // Le fond image est ajouté par le renderer, derrière ce contenu.
 
     const title = new Text({
       text: 'OPTIONS',

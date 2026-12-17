@@ -12,7 +12,6 @@
 
 import { Container, Text, TextStyle } from 'pixi.js';
 import { Button } from '../components/Button.js';
-import { Grid } from '../components/Grid.js';
 import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, titleStyle } from '../design.js';
 import {
   assignBinding,
@@ -80,7 +79,6 @@ export class ControlsSettings extends Container {
   constructor(private readonly options: ControlsSettingsOptions) {
     super();
 
-    this.addChild(new Grid());
 
     const title = new Text({
       text: 'COMMANDES',

@@ -10,7 +10,6 @@
 import { Container, Text, TextStyle } from 'pixi.js';
 import { Button } from '../components/Button.js';
 import { Slider } from '../components/Slider.js';
-import { Grid } from '../components/Grid.js';
 import { COLORS, DESIGN_HEIGHT, DESIGN_WIDTH, TITLE_Y, titleStyle } from '../design.js';
 import { saveSettings, type Settings, type SettingsStorage } from '../../settings.js';
 
@@ -51,7 +50,6 @@ export class SoundSettings extends Container {
   constructor(private readonly options: SoundSettingsOptions) {
     super();
 
-    this.addChild(new Grid());
 
     const title = new Text({
       text: 'SONS',
