@@ -58,8 +58,17 @@ function startGame(random) {
     sockets.push(socket);
     gameManager.connect(id, socket, sockets.length);
     gameManager.handleMessage(id, { type: "JOIN_LOBBY" });
+    gameManager.handleMessage(id, {
+      type: "SET_CHARACTER",
+      data: { characterId: `character-${id}` },
+    });
+    gameManager.handleMessage(id, {
+      type: "SET_READY",
+      data: { ready: true },
+    });
   }
   gameManager.handleMessage("p1", { type: "START_GAME" });
+  gameManager.gameMap = createTileMap(11, 7);
   return { gameManager, sockets };
 }
 

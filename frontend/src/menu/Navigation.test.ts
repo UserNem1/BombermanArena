@@ -21,6 +21,14 @@ vi.mock('pixi.js', () => {
     }
     on(): void {}
   }
+  class Rectangle {
+    constructor(
+      readonly x: number,
+      readonly y: number,
+      readonly width: number,
+      readonly height: number,
+    ) {}
+  }
   return {
     Container,
     Graphics: class Graphics {
@@ -41,14 +49,17 @@ vi.mock('pixi.js', () => {
       anchor = { set(_x: number, _y: number): void {} };
     },
     TextStyle: class TextStyle {},
+    Rectangle,
   };
 });
 
 interface FakeApp {
   canvas: {
     tabIndex: number;
+    focused: boolean;
     listener: ((e: KeyboardEvent) => void) | null;
     addEventListener(type: string, fn: (e: KeyboardEvent) => void): void;
+    focus(): void;
   };
 }
 
@@ -57,9 +68,13 @@ function makeNav(getCurrent: () => Container): { app: FakeApp; key(e: KeyboardEv
   const app: FakeApp = {
     canvas: {
       tabIndex: 0,
+      focused: false,
       listener: null,
       addEventListener(_type, fn) {
         this.listener = fn;
+      },
+      focus() {
+        this.focused = true;
       },
     },
   };
@@ -93,6 +108,12 @@ function makeKey(e: KeyboardEvent): KeyboardEvent {
 }
 
 describe('Navigation clavier', () => {
+  it('donne le focus au canvas au démarrage', () => {
+    const screen = makeScreen(1, [vi.fn()]);
+    const { app } = makeNav(() => screen);
+    expect(app.canvas.focused).toBe(true);
+  });
+
   it('active le bouton focus avec Entrée', () => {
     const spy = vi.fn();
     const screen = makeScreen(1, [spy]);

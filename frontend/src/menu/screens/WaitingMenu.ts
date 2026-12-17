@@ -50,18 +50,22 @@ const SUMMARY_READY_STYLE = statusStyle(COLORS.ready);
 const SLOT_MARGIN = 90;
 
 /** Ordonnées (fractions de hauteur) : synthèse, boutons. */
-const SUMMARY_Y = 0.64;
-const TOGGLE_Y = 0.83;
-const BACK_Y = 0.93;
+const SUMMARY_Y = 0.8;
+const READY_Y = 0.88;
+const CONTROLS_Y = 0.96;
+const MAP_X = 0.25;
+const READY_X = 0.5;
+const START_X = 0.75;
+const BOTTOM_SLOT_Y = 450;
 
 /** Centre (x, y) de chacun des quatre emplacements de joueur. */
 const SLOTS_CENTER: [number, number][] = [
   [SLOT_MARGIN + SLOT_WIDTH / 2, SLOT_MARGIN + SLOT_HEIGHT / 2],
   [DESIGN_WIDTH - SLOT_MARGIN - SLOT_WIDTH / 2, SLOT_MARGIN + SLOT_HEIGHT / 2],
-  [SLOT_MARGIN + SLOT_WIDTH / 2, DESIGN_HEIGHT - SLOT_MARGIN - SLOT_HEIGHT / 2],
+  [SLOT_MARGIN + SLOT_WIDTH / 2, BOTTOM_SLOT_Y],
   [
     DESIGN_WIDTH - SLOT_MARGIN - SLOT_WIDTH / 2,
-    DESIGN_HEIGHT - SLOT_MARGIN - SLOT_HEIGHT / 2,
+    BOTTOM_SLOT_Y,
   ],
 ];
 
@@ -80,6 +84,10 @@ export class WaitingMenu extends Container {
   readonly picker: CharacterPicker;
   /** Bouton « Prêt / Pas prêt ». */
   readonly readyButton: Button;
+  /** Bouton de sélection de la carte (mapId 'classic'). */
+  readonly mapButton: Button;
+  /** Bouton de lancement, actif uniquement via le callback du parent. */
+  readonly startButton: Button;
   /** Texte de synthèse (compteur / tous prêts). */
   readonly summaryText: Text;
   /** Vrai si la partie peut démarrer (2 à 4 joueurs, tous prêts) : la salle
@@ -88,7 +96,9 @@ export class WaitingMenu extends Container {
     return this.canStart_;
   }
   /** Identifiant du joueur local (marqué « · vous »). */
-  private readonly selfId: string;
+  private selfId: string;
+  /** Dernière liste reçue, conservée pour appliquer un nouvel id local. */
+  private currentPlayers: readonly Player[] = [];
   /** Conditions de lancement réunies (cf. `canStartGame`). */
   private canStart_ = false;
   /** Personnages dont l'image est actuellement affichée, par emplacement
@@ -110,6 +120,8 @@ export class WaitingMenu extends Container {
     onCycleCharacter: () => void,
     selfId: string,
     getPreview: (characterId: string, height?: number) => Container | null = () => null,
+    onSelectMap: (mapId: string) => void = () => {},
+    onStart: () => void = () => {},
   ) {
     super();
     this.selfId = selfId;
@@ -134,9 +146,33 @@ export class WaitingMenu extends Container {
         strokeWidth: 6,
       }),
     );
-    const controls = this.buildControls(onBack, onToggleReady);
+    const controls = this.buildControls(
+      onBack,
+      onToggleReady,
+      onSelectMap,
+      onStart,
+    );
     this.summaryText = controls.summaryText;
     this.readyButton = controls.readyButton;
+    this.mapButton = controls.mapButton;
+    this.startButton = controls.startButton;
+  }
+
+  /** Met à jour l'identifiant du joueur local reçu après JOINED_LOBBY. */
+  setSelfId(playerId: string): void {
+    this.selfId = playerId;
+    this.setPlayers(this.currentPlayers);
+  }
+
+  /** Met à jour le libellé de la carte sélectionnée. */
+  setMapId(mapId: string): void {
+    this.mapButton.setLabel(`MAP : ${mapId.toUpperCase()}`);
+  }
+
+  /** Affiche une erreur réseau sans masquer les contrôles de la salle. */
+  setConnectionError(message: string): void {
+    this.summaryText.text = `Connexion : ${message}`;
+    this.summaryText.style = SUMMARY_STYLE;
   }
 
   /**
@@ -149,6 +185,7 @@ export class WaitingMenu extends Container {
    * la synthèse « prêts / tous prêts » et le libellé du bouton.
    */
   setPlayers(players: readonly Player[]): void {
+    this.currentPlayers = players;
     const rawIndex = players.findIndex((p) => p.id === this.selfId);
     const selfIndex = rawIndex < this.slots.length ? rawIndex : -1;
     this.slots.forEach((slot, index) => {
@@ -245,20 +282,35 @@ export class WaitingMenu extends Container {
   private buildControls(
     onBack: () => void,
     onToggleReady: () => void,
-  ): { summaryText: Text; readyButton: Button } {
+    onSelectMap: (mapId: string) => void,
+    onStart: () => void,
+  ): {
+    summaryText: Text;
+    readyButton: Button;
+    mapButton: Button;
+    startButton: Button;
+  } {
     const summaryText = new Text({ text: '', style: SUMMARY_STYLE });
     summaryText.anchor.set(0.5);
     summaryText.position.set(DESIGN_WIDTH / 2, DESIGN_HEIGHT * SUMMARY_Y);
     this.addChild(summaryText);
 
     const readyButton = new Button(READY_LABEL, onToggleReady);
-    readyButton.position.set(DESIGN_WIDTH / 2, DESIGN_HEIGHT * TOGGLE_Y);
+    readyButton.position.set(DESIGN_WIDTH * READY_X, DESIGN_HEIGHT * READY_Y);
     this.addChild(readyButton);
 
+    const mapButton = new Button('MAP : CLASSIC', () => onSelectMap('classic'));
+    mapButton.position.set(DESIGN_WIDTH * MAP_X, DESIGN_HEIGHT * CONTROLS_Y);
+    this.addChild(mapButton);
+
+    const startButton = new Button('LANCER', onStart);
+    startButton.position.set(DESIGN_WIDTH * START_X, DESIGN_HEIGHT * CONTROLS_Y);
+    this.addChild(startButton);
+
     const back = new Button('RETOUR', onBack);
-    back.position.set(DESIGN_WIDTH / 2, DESIGN_HEIGHT * BACK_Y);
+    back.position.set(DESIGN_WIDTH * READY_X, DESIGN_HEIGHT * CONTROLS_Y);
     this.addChild(back);
 
-    return { summaryText, readyButton };
+    return { summaryText, readyButton, mapButton, startButton };
   }
 }

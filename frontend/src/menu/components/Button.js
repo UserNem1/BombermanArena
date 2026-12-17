@@ -6,7 +6,7 @@
  * (navigation clavier) affiche sa propre variante : les animations
  * viendront dans un commit ultérieur.
  */
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { Container, Graphics, Rectangle, Text, TextStyle } from 'pixi.js';
 import { COLORS } from '../design.js';
 /** Dimensions et rayon des coins du bouton (px). */
 const WIDTH = 260;
@@ -35,6 +35,7 @@ export class Button extends Container {
         // Rend le bouton sensible à la souris et affiche un curseur en main.
         this.eventMode = 'static';
         this.cursor = 'pointer';
+        this.hitArea = new Rectangle(-WIDTH / 2, -HEIGHT / 2, WIDTH, HEIGHT);
         this.onClick = onClick;
         this.caption = new Text({
             text: label,

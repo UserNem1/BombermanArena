@@ -29,6 +29,7 @@ export class Navigation {
   ) {
     // Le canvas doit pouvoir recevoir le focus pour écouter les touches.
     this.app.canvas.tabIndex = 0;
+    this.app.canvas.focus();
     this.app.canvas.addEventListener('keydown', (event) => this.onKey(event));
   }
 

@@ -5,7 +5,7 @@
   "main": "electron/mainMenu.js",
   "scripts": {
     "build": "tsc && tsc -p tsconfig.web.json",
-    "start": "npm run build && electron .",
+    "start": "npm run build && npm --prefix ../backend run build && electron .",
     "test": "vitest run",
     "test:watch": "vitest"
   },

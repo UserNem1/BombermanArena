@@ -84,7 +84,24 @@ vi.mock('pixi.js', () => {
     }
   }
 
-  return { Container, Sprite, Text, Graphics, TextStyle, Texture: class Texture {} };
+  class Rectangle {
+    constructor(
+      readonly x: number,
+      readonly y: number,
+      readonly width: number,
+      readonly height: number,
+    ) {}
+  }
+
+  return {
+    Container,
+    Sprite,
+    Text,
+    Graphics,
+    TextStyle,
+    Rectangle,
+    Texture: class Texture {},
+  };
 });
 
 /** Fausse texture d'image carrée 100x100 pour les tests. */

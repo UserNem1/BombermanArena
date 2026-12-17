@@ -61,10 +61,16 @@ type StoredPlayer = {
 export class LobbyBus {
   private players_: StoredPlayer[] = [];
   private listeners_ = new Set<PlayersListener>();
+  private mapId_ = 'classic';
 
   /** Les joueurs actuellement présents dans la salle (copies). */
   get players(): readonly Player[] {
     return this.players_.map((p) => ({ ...p }));
+  }
+
+  /** Carte sélectionnée dans la salle d'attente. */
+  get mapId(): string {
+    return this.mapId_;
   }
 
   /**
@@ -74,6 +80,20 @@ export class LobbyBus {
    */
   get canStart(): boolean {
     return canStartGame(this.players_);
+  }
+
+  /**
+   * Remplace l'état local par l'état autoritaire reçu du serveur.
+   *
+   * Cette méthode est volontairement distincte de `join`/`setReady` :
+   * celles-ci restent utiles aux tests et aux composants qui modifient un
+   * état local, tandis que le réseau doit pouvoir remplacer toute la salle
+   * en une seule opération.
+   */
+  syncState(players: readonly Player[], mapId: string): void {
+    this.players_ = players.map((player) => ({ ...player }));
+    this.mapId_ = mapId;
+    this.notify();
   }
 
   /**

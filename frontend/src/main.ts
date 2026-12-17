@@ -106,7 +106,6 @@ async function main(): Promise<void> {
   const network = new NetworkManager(SERVER_URL);
   const input = new InputManager();
 
-  let localPlayerId: string | undefined;
   let gameStarted = false;
   let currentMap: TileMapSnapshot | undefined;
   let hud: HUD | undefined;
@@ -128,16 +127,9 @@ async function main(): Promise<void> {
   };
   window.addEventListener('resize', resizeGame);
 
-  network.on('JOINED_LOBBY', (data) => {
-    if (!isRecord(data) || typeof data.id !== 'string') {
-      throw new Error('Identifiant de joueur invalide reçu du serveur');
-    }
-    localPlayerId = data.id;
-    network.send('START_GAME');
-  });
-
   network.on('GAME_STATE', (data) => {
     const state = parseGameState(data);
+    gameStarted = true;
     if (
       !currentMap ||
       currentMap.width !== state.map.width ||
@@ -179,10 +171,6 @@ async function main(): Promise<void> {
     }
   });
 
-  network.on('IN_GAME', () => {
-    gameStarted = true;
-  });
-
   network.on('POSITION_UPDATED', (data) => {
     if (
       !isRecord(data) ||
@@ -209,7 +197,11 @@ async function main(): Promise<void> {
   });
 
   await network.waitUntilOpen();
-  network.send('JOIN_LOBBY');
+  const playerId = sessionStorage.getItem('playerId');
+  if (!playerId) {
+    throw new Error('Identifiant joueur absent de sessionStorage');
+  }
+  network.send('RECONNECT', { playerId });
 
   app.ticker.add(() => {
     const direction = getPressedDirection(input);

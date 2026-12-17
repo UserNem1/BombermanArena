@@ -48,8 +48,17 @@ function startGame(count) {
     sockets.push(socket);
     gameManager.connect(`p${index}`, socket, index);
     gameManager.handleMessage(`p${index}`, { type: "JOIN_LOBBY" });
+    gameManager.handleMessage(`p${index}`, {
+      type: "SET_CHARACTER",
+      data: { characterId: `character-${index}` },
+    });
+    gameManager.handleMessage(`p${index}`, {
+      type: "SET_READY",
+      data: { ready: true },
+    });
   }
   gameManager.handleMessage("p1", { type: "START_GAME" });
+  gameManager.gameMap = createTileMap(11, 7);
   return { gameManager, sockets };
 }
 
@@ -235,6 +244,14 @@ describe("GameManager : élimination et fin de partie", () => {
     expect(gameManager.players.get("p2").isAlive).toBe(true);
     expect(gameManager.players.get("p1").x).toBe(48);
 
+    gameManager.handleMessage("p1", {
+      type: "SET_READY",
+      data: { ready: true },
+    });
+    gameManager.handleMessage("p2", {
+      type: "SET_READY",
+      data: { ready: true },
+    });
     gameManager.handleMessage("p1", { type: "START_GAME" });
     expect(sockets[0].ofType("IN_GAME")).toHaveLength(2);
   });
@@ -270,27 +287,21 @@ describe("GameManager : élimination et fin de partie", () => {
     expect(gameManager.movementDirections.has("p2")).toBe(false);
   });
 
-  test("en solo, la partie ne se termine que si le joueur meurt", () => {
+  test("le lobby refuse de démarrer en solo", () => {
     const { gameManager, sockets } = startGame(1);
-    teleport(gameManager, "p1", 3, 3);
-    gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
-    teleport(gameManager, "p1", 1, 1);
-    jest.advanceTimersByTime(3000);
-    expect(sockets[0].ofType("GAME_OVER")).toHaveLength(0);
-
-    teleport(gameManager, "p1", 5, 3);
-    gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
-    jest.advanceTimersByTime(3000);
-    // La bombe est sur la case du joueur : il meurt.
-    expect(sockets[0].ofType("GAME_OVER")).toEqual([
-      { type: "GAME_OVER", data: { winner: null } },
+    expect(gameManager.gameState).toBe("LOBBY");
+    expect(sockets[0].ofType("ERROR")).toEqual([
+      {
+        type: "ERROR",
+        data: { message: "Il faut entre 2 et 4 joueurs" },
+      },
     ]);
   });
 
   test("le départ du dernier adversaire termine la partie", () => {
     const { gameManager, sockets } = startGame(2);
 
-    gameManager.disconnect("p2", 1);
+    gameManager.handleMessage("p2", { type: "LEAVE_LOBBY" });
 
     expect(sockets[0].ofType("GAME_OVER")).toEqual([
       { type: "GAME_OVER", data: { winner: "p1" } },
@@ -302,8 +313,8 @@ describe("GameManager : élimination et fin de partie", () => {
     gameManager.handleMessage("p1", { type: "PLACE_BOMB" });
     expect(jest.getTimerCount()).toBe(1);
 
-    gameManager.disconnect("p1", 1);
-    gameManager.disconnect("p2", 0);
+    gameManager.handleMessage("p1", { type: "LEAVE_LOBBY" });
+    gameManager.handleMessage("p2", { type: "LEAVE_LOBBY" });
 
     expect(jest.getTimerCount()).toBe(0);
     expect(gameManager.gameState).toBe("LOBBY");

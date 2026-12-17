@@ -67,7 +67,6 @@ async function main() {
     const playerMovements = new Map();
     const network = new NetworkManager(SERVER_URL);
     const input = new InputManager();
-    let localPlayerId;
     let gameStarted = false;
     let currentMap;
     let hud;
@@ -82,15 +81,9 @@ async function main() {
         gameContainer.position.set((window.innerWidth - gameWidth * scale) / 2, (window.innerHeight - gameHeight * scale) / 2);
     };
     window.addEventListener('resize', resizeGame);
-    network.on('JOINED_LOBBY', (data) => {
-        if (!isRecord(data) || typeof data.id !== 'string') {
-            throw new Error('Identifiant de joueur invalide reçu du serveur');
-        }
-        localPlayerId = data.id;
-        network.send('START_GAME');
-    });
     network.on('GAME_STATE', (data) => {
         const state = parseGameState(data);
+        gameStarted = true;
         if (!currentMap ||
             currentMap.width !== state.map.width ||
             currentMap.height !== state.map.height) {
@@ -127,9 +120,6 @@ async function main() {
             });
         }
     });
-    network.on('IN_GAME', () => {
-        gameStarted = true;
-    });
     network.on('POSITION_UPDATED', (data) => {
         if (!isRecord(data) ||
             typeof data.id !== 'string' ||
@@ -151,7 +141,11 @@ async function main() {
         console.error('Erreur renvoyée par le serveur', data);
     });
     await network.waitUntilOpen();
-    network.send('JOIN_LOBBY');
+    const playerId = sessionStorage.getItem('playerId');
+    if (!playerId) {
+        throw new Error('Identifiant joueur absent de sessionStorage');
+    }
+    network.send('RECONNECT', { playerId });
     app.ticker.add(() => {
         const direction = getPressedDirection(input);
         if (gameStarted &&

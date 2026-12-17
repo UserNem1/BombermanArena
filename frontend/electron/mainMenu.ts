@@ -8,6 +8,48 @@
 
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+
+let backendProcess: ReturnType<typeof spawn> | undefined;
+
+function waitForBackend(port = 8080, timeoutMs = 5000): Promise<void> {
+  const startedAt = Date.now();
+  return new Promise((resolve) => {
+    const check = (): void => {
+      const socket = net.createConnection({ host: '127.0.0.1', port });
+      socket.once('connect', () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.once('error', () => {
+        socket.destroy();
+        if (Date.now() - startedAt < timeoutMs) {
+          setTimeout(check, 100);
+        } else {
+          resolve();
+        }
+      });
+    };
+    check();
+  });
+}
+
+function startBackend(): void {
+  const backendDir = path.join(__dirname, '..', '..', 'backend');
+  backendProcess = spawn(
+    process.execPath,
+    [path.join(backendDir, 'dist', 'server.js')],
+    {
+      cwd: backendDir,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: 'inherit',
+    },
+  );
+  backendProcess.once('error', (error: Error) => {
+    console.error('[backend] Impossible de démarrer le serveur :', error);
+  });
+}
 
 /**
  * Crée et affiche la fenêtre principale de l'application.
@@ -41,7 +83,9 @@ const createWindow = () => {
  * Sur macOS, si aucune fenêtre n'est ouverte alors que l'application
  * est relancée (clic sur l'icône du dock), on recrée la fenêtre.
  */
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  startBackend();
+  await waitForBackend();
   ipcMain.handle('ping', () => 'pong');
 
   // Redimensionnement demandé par l'écran d'affichage des options.
@@ -78,4 +122,8 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+app.on('before-quit', () => {
+  backendProcess?.kill();
 });

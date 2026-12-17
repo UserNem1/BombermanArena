@@ -36,6 +36,10 @@ export class Player {
   bombRange = DEFAULT_BOMB_RANGE;
   /** Vitesse de déplacement, en pixels par seconde. */
   speed = DEFAULT_SPEED;
+  /** Personnage choisi dans le lobby. */
+  characterId = "";
+  /** Indique si le joueur est prêt à démarrer. */
+  ready = false;
 
   debug(): void {
     console.log(`Position du joueur: (${this.x}, ${this.y})`);

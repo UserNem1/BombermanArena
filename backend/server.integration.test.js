@@ -78,6 +78,8 @@ describe("Serveur WebSocket (intégration)", () => {
     client.send("JOIN_LOBBY");
     const joined = await client.waitFor("JOINED_LOBBY");
     client.id = joined.data.id;
+    client.send("SET_CHARACTER", { characterId: client.id });
+    client.send("SET_READY", { ready: true });
     return client;
   }
 
@@ -95,33 +97,61 @@ describe("Serveur WebSocket (intégration)", () => {
   });
 
   describe("Lobby", () => {
-    test("JOIN_LOBBY renvoie l'identifiant du joueur et l'état du jeu", async () => {
+    test("JOIN_LOBBY renvoie l'identifiant du joueur et l'état du lobby", async () => {
       const client = await newClient();
 
       client.send("JOIN_LOBBY");
 
       const joined = await client.waitFor("JOINED_LOBBY");
       expect(typeof joined.data.id).toBe("string");
-      const state = await client.waitFor("GAME_STATE");
-      expect(state.data.map).toMatchObject({ width: 21, height: 13 });
-      expect(state.data.players).toEqual([
-        { id: joined.data.id, x: 48, y: 48, direction: "down", moving: false },
-      ]);
-      await client.waitFor("LOBBY_UPDATE", (data) => data.playerCount === 1);
+      const state = await client.waitFor("LOBBY_STATE");
+      expect(state.data).toEqual({
+        players: [
+          {
+            id: joined.data.id,
+            name: "Player 1",
+            characterId: "perso-1",
+            ready: false,
+          },
+        ],
+        mapId: "classic",
+      });
     });
 
     test("tous les clients sont prévenus de l'arrivée d'un joueur", async () => {
       const first = await joinedClient();
       const second = await joinedClient();
 
-      await first.waitFor("LOBBY_UPDATE", (data) => data.playerCount === 2);
       const state = await first.waitFor(
-        "GAME_STATE",
+        "LOBBY_STATE",
         (data) => data.players.length === 2,
       );
       expect(state.data.players.map((player) => player.id)).toEqual([
         first.id,
         second.id,
+      ]);
+    });
+
+    test("chaque arrivée reçoit un personnage par défaut unique", async () => {
+      const first = await newClient();
+      first.send("JOIN_LOBBY");
+      await first.waitFor("JOINED_LOBBY");
+      const firstState = await first.waitFor(
+        "LOBBY_STATE",
+        (data) => data.players.length === 1,
+      );
+      expect(firstState.data.players[0].characterId).toBe("perso-1");
+
+      const second = await newClient();
+      second.send("JOIN_LOBBY");
+      await second.waitFor("JOINED_LOBBY");
+      const secondState = await second.waitFor(
+        "LOBBY_STATE",
+        (data) => data.players.length === 2,
+      );
+      expect(secondState.data.players.map((player) => player.characterId)).toEqual([
+        "perso-1",
+        "perso-2",
       ]);
     });
 
@@ -138,11 +168,12 @@ describe("Serveur WebSocket (intégration)", () => {
     test("le départ d'un joueur est signalé aux autres", async () => {
       const first = await joinedClient();
       const second = await joinedClient();
-      await first.waitFor("LOBBY_UPDATE", (data) => data.playerCount === 2);
+      second.send("LEAVE_LOBBY");
 
-      second.socket.close();
-
-      await first.waitFor("LOBBY_UPDATE", (data) => data.playerCount === 1);
+      await first.waitFor(
+        "LOBBY_STATE",
+        (data) => data.players.length === 1,
+      );
     });
   });
 
@@ -184,13 +215,14 @@ describe("Serveur WebSocket (intégration)", () => {
     });
 
     test("une direction invalide est refusée", async () => {
-      const client = await joinedClient();
-      client.send("START_GAME");
-      await client.waitFor("IN_GAME");
+      const playerA = await joinedClient();
+      const playerB = await joinedClient();
+      playerA.send("START_GAME");
+      await playerB.waitFor("IN_GAME");
 
-      client.send("MOVE", { direction: "diagonale" });
+      playerA.send("MOVE", { direction: "diagonale" });
 
-      const error = await client.waitFor("ERROR");
+      const error = await playerA.waitFor("ERROR");
       expect(error.data.message).toBe("Direction invalide");
     });
   });
@@ -244,8 +276,9 @@ describe("Serveur WebSocket (intégration)", () => {
 
     test("le serveur bloque un joueur contre un mur", async () => {
       const playerA = await joinedClient();
+      const playerB = await joinedClient();
       playerA.send("START_GAME");
-      await playerA.waitFor("IN_GAME");
+      await playerB.waitFor("IN_GAME");
 
       // Le joueur est collé au mur du haut/gauche : il ne peut pas aller plus loin.
       playerA.send("MOVE", { direction: "up" });
@@ -294,8 +327,9 @@ describe("Serveur WebSocket (intégration)", () => {
 
     test("une partie déjà lancée refuse un nouveau joueur", async () => {
       const playerA = await joinedClient();
+      const playerB = await joinedClient();
       playerA.send("START_GAME");
-      await playerA.waitFor("IN_GAME");
+      await playerB.waitFor("IN_GAME");
       const late = await newClient();
 
       late.send("JOIN_LOBBY");

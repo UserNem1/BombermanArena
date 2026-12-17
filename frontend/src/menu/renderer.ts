@@ -29,8 +29,11 @@ import { AnimationPersonnageMenu } from './AnimationPersonnageMenu.js';
 import { Navigation } from './Navigation.js';
 import { CHARACTERS } from './lobby/characters.js';
 import { LobbyBus } from './lobby/LobbyBus.js';
-import { LobbyMock } from './lobby/LobbyMock.js';
+import { LobbyClient } from './lobby/LobbyClient.js';
+import { NetworkManager } from '../core/NetworkManager.js';
 import { CharacterPreviews } from './previews.js';
+
+const SERVER_URL = 'ws://localhost:8080';
 
 /** Application PixiJS : contient le renderer, le stage et la boucle de rendu. */
 const app = new Application();
@@ -80,7 +83,7 @@ const getPreview: (characterId: string, height?: number) => import('pixi.js').Sp
 // Salle d'attente : le bus d'événements joue les intermédiaires entre le
 // serveur (réel ou simulé) et l'écran.
 const lobby = new LobbyBus();
-const mock = new LobbyMock(lobby, ['LeBGdu80', 'Bread', 'Joe', 'Bob'], 900);
+let lobbyClient: LobbyClient | undefined;
 
 // Écrans créés à l'avance, puis un seul est monté sur la scène à la fois.
 const menu = new Menu(background ?? undefined, showWaiting, showOptions);
@@ -88,8 +91,10 @@ const waiting = new WaitingMenu(
   showMenu,
   toggleReady,
   cycleCharacter,
-  mock.selfId,
+  '',
   getPreview,
+  selectMap,
+  startGame,
 );
 const options = new Options({
   onDisplay: showDisplay,
@@ -106,7 +111,10 @@ const display = new DisplaySettings({
 const sound = new SoundSettings({ settings, onBack: showOptions });
 const controls = new ControlsSettings({ settings, onBack: showOptions });
 
-lobby.on((players) => waiting.setPlayers(players));
+lobby.on((players) => {
+  waiting.setPlayers(players);
+  waiting.setMapId(lobby.mapId);
+});
 void previews.load().then(() => waiting.setPlayers(lobby.players));
 
 /** Écran actuellement affiché. */
@@ -127,10 +135,15 @@ const showScreen = (next: Container): void => {
   layout();
 };
 
-/** Bascule vers la salle d'attente (bouton JOUER) et lance la simulation. */
+/** Bascule vers la salle d'attente (bouton JOUER) et rejoint le lobby. */
 function showWaiting(): void {
   showScreen(waiting);
-  mock.start();
+  void lobbyClient?.connect().catch((error: unknown) => {
+    waiting.setConnectionError(
+      error instanceof Error ? error.message : 'serveur indisponible',
+    );
+    console.error('[renderer] Connexion au lobby impossible :', error);
+  });
 }
 
 /** Bascule vers la page des options. */
@@ -153,16 +166,15 @@ function showControls(): void {
   showScreen(controls);
 }
 
-/** Bascule vers le menu principal et interrompt la simulation en cours. */
+/** Bascule vers le menu principal. */
 function showMenu(): void {
   showScreen(menu);
-  mock.stop();
 }
 
 /** Bascule l'état prêt du joueur local dans le bus. */
 function toggleReady(): void {
-  const self = lobby.players.find((p) => p.id === mock.selfId);
-  lobby.setReady(mock.selfId, !self?.ready);
+  const self = lobby.players.find((p) => p.id === lobbyClient?.selfId);
+  lobbyClient?.setReady(!self?.ready);
 }
 
 /**
@@ -171,7 +183,7 @@ function toggleReady(): void {
  * garde son personnage.
  */
 function cycleCharacter(): void {
-  const player = lobby.players.find((p) => p.id === mock.selfId);
+  const player = lobby.players.find((p) => p.id === lobbyClient?.selfId);
   if (!player || CHARACTERS.length === 0) return;
 
   const taken = new Set(lobby.players.map((p) => p.characterId));
@@ -179,11 +191,33 @@ function cycleCharacter(): void {
   for (let step = 1; step <= CHARACTERS.length; step++) {
     const n = (<any>CHARACTERS)[(start + step + CHARACTERS.length) % CHARACTERS.length];
     if (!taken.has(n?.id)) {
-      lobby.setCharacter(mock.selfId, n!.id!);
+      lobbyClient?.setCharacter(n!.id!);
       return;
     }
   }
 }
+
+/** Sélectionne la carte minimale prise en charge par le frontend. */
+function selectMap(mapId: string): void {
+  lobbyClient?.selectMap(mapId);
+}
+
+/** Lance la partie uniquement lorsque l'écran confirme les conditions. */
+function startGame(): void {
+  if (waiting.canStart) {
+    lobbyClient?.startGame();
+  }
+}
+
+const network = new NetworkManager(SERVER_URL);
+lobbyClient = new LobbyClient(lobby, network, {
+  storage: sessionStorage,
+  onJoined: (playerId) => waiting.setSelfId(playerId),
+  onError: (message) => waiting.setConnectionError(message),
+  onInGame: () => {
+    window.location.href = 'game.html';
+  },
+});
 
 // La boucle de rendu fait avancer la démonstration à chaque image. On
 // mesure le vrai temps écoulé (performance.now) plutôt que le delta du

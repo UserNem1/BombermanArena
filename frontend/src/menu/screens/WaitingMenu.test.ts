@@ -11,7 +11,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Text } from 'pixi.js';
 import { Button } from '../components/Button.js';
-import { SLOT_PREVIEW_HEIGHT, SLOT_PREVIEW_OFFSET } from '../components/PlayerSlot.js';
+import {
+  SLOT_HEIGHT,
+  SLOT_PREVIEW_HEIGHT,
+  SLOT_PREVIEW_OFFSET,
+} from '../components/PlayerSlot.js';
 import { WaitingMenu } from './WaitingMenu.js';
 import type { Player } from '../lobby/LobbyBus.js';
 
@@ -88,7 +92,15 @@ vi.mock('pixi.js', () => {
       Object.assign(this, opts);
     }
   }
-  return { Container, Graphics, Text, TextStyle };
+  class Rectangle {
+    constructor(
+      readonly x: number,
+      readonly y: number,
+      readonly width: number,
+      readonly height: number,
+    ) {}
+  }
+  return { Container, Graphics, Rectangle, Text, TextStyle };
 });
 
 /** Raccourci : noms affichés dans les quatre emplacements. */
@@ -235,15 +247,75 @@ describe('WaitingMenu', () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
+  it('donne aux boutons une zone de clic explicite', () => {
+    const screen = new WaitingMenu(() => {}, () => {}, vi.fn(), 'p1');
+    expect(screen.readyButton.hitArea).toMatchObject({
+      x: -130,
+      y: -27,
+      width: 260,
+      height: 54,
+    });
+  });
+
+  it('place tous les contrôles sans chevauchement', () => {
+    const screen = new WaitingMenu(() => {}, () => {}, vi.fn(), 'p1');
+    const back = screen.children.find(
+      (child): child is Button =>
+        child instanceof Button && child.getLabel() === 'RETOUR',
+    );
+
+    expect(screen.slots[2].position.y).toBe(450);
+    expect(screen.slots[2].position.y + SLOT_HEIGHT / 2).toBeLessThan(
+      screen.readyButton.position.y - 27,
+    );
+    expect(screen.readyButton.position.y).toBe(633.6);
+    expect(screen.mapButton.position.x).toBe(320);
+    expect(screen.mapButton.position.y).toBeCloseTo(691.2);
+    expect(back?.position.x).toBe(640);
+    expect(back?.position.y).toBeCloseTo(691.2);
+    expect(screen.startButton.position.x).toBe(960);
+    expect(screen.startButton.position.y).toBeCloseTo(691.2);
+  });
+
   it('déclenche onBack quand le bouton RETOUR est activé', () => {
     const onBack = vi.fn();
     const screen = new WaitingMenu(onBack, () => {}, vi.fn(), 'p1');
     const back = screen.children.find(
-      (child): child is Button => child instanceof Button && child !== screen.readyButton,
+      (child): child is Button =>
+        child instanceof Button && child.getLabel() === 'RETOUR',
     );
     expect(back).toBeDefined();
     back!.activate();
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('envoie la carte classic depuis le bouton de sélection', () => {
+    const onSelectMap = vi.fn();
+    const screen = new WaitingMenu(
+      () => {},
+      () => {},
+      vi.fn(),
+      'p1',
+      () => null,
+      onSelectMap,
+    );
+    screen.mapButton.activate();
+    expect(onSelectMap).toHaveBeenCalledWith('classic');
+  });
+
+  it('déclenche le lancement depuis le bouton dédié', () => {
+    const onStart = vi.fn();
+    const screen = new WaitingMenu(
+      () => {},
+      () => {},
+      vi.fn(),
+      'p1',
+      () => null,
+      () => {},
+      onStart,
+    );
+    screen.startButton.activate();
+    expect(onStart).toHaveBeenCalledTimes(1);
   });
 
   it('masque le sélecteur en U tant que le joueur local n’est pas en salle', () => {

@@ -7,6 +7,11 @@
  */
 declare const app: any, BrowserWindow: any, ipcMain: any;
 declare const path: any;
+declare const net: any;
+declare const spawn: any;
+declare let backendProcess: ReturnType<typeof spawn> | undefined;
+declare function waitForBackend(port?: number, timeoutMs?: number): Promise<void>;
+declare function startBackend(): void;
 /**
  * Crée et affiche la fenêtre principale de l'application.
  *

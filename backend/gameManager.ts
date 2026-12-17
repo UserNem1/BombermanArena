@@ -32,6 +32,18 @@ interface GameStateSnapshot {
   players: PlayerSnapshot[];
 }
 
+interface LobbyPlayerSnapshot {
+  id: string;
+  name: string;
+  characterId: string;
+  ready: boolean;
+}
+
+interface LobbyStateSnapshot {
+  players: LobbyPlayerSnapshot[];
+  mapId: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -53,6 +65,7 @@ function tileKey({ x, y }: TilePosition): string {
 
 export class GameManager {
   private readonly clients = new Map<string, WebSocket>();
+  private readonly connectionPlayers = new Map<string, string>();
   private readonly players = new Map<string, Player>();
   private readonly movementDirections = new Map<string, Direction>();
   private readonly bombs = new Map<string, PlacedBomb>();
@@ -69,6 +82,7 @@ export class GameManager {
   ];
   private gameState: "LOBBY" | "IN_GAME" = "LOBBY";
   private initialPlayerCount = 0;
+  private selectedMapId = "classic";
   private gameMap = new TileMap(this.createMap());
 
   /**
@@ -77,24 +91,28 @@ export class GameManager {
    */
   constructor(private readonly random: () => number = Math.random) {}
 
-  connect(playerId: string, socket: WebSocket, nombre_joueurs: number): void {
-    this.clients.set(playerId, socket);
+  connect(
+    connectionId: string,
+    socket: WebSocket,
+    nombre_joueurs: number,
+  ): void {
+    this.clients.set(connectionId, socket);
+    this.connectionPlayers.set(connectionId, connectionId);
     console.log(
-      `Client connecté! ID: ${playerId} (${nombre_joueurs} connecté(s))`,
+      `Client connecté! ID: ${connectionId} (${nombre_joueurs} connecté(s))`,
     );
   }
 
-  disconnect(playerId: string, nombre_joueurs: number): void {
-    this.clients.delete(playerId);
-    this.removePlayer(playerId);
-    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+  disconnect(connectionId: string, nombre_joueurs: number): void {
+    this.clients.delete(connectionId);
+    this.connectionPlayers.delete(connectionId);
     console.log(
-      `Client déconnecté ID: ${playerId} (${nombre_joueurs} connecté(s))`,
+      `Client déconnecté ID: ${connectionId} (${nombre_joueurs} connecté(s))`,
     );
   }
 
-  handleMessage(playerId: string, message: ClientMessage): void {
-    const socket = this.clients.get(playerId);
+  handleMessage(connectionId: string, message: ClientMessage): void {
+    const socket = this.clients.get(connectionId);
     if (!socket) return;
 
     let { type, data } = message;
@@ -115,17 +133,29 @@ export class GameManager {
       data = data.data ?? data;
     }
 
+    const playerId =
+      this.connectionPlayers.get(connectionId) ?? connectionId;
     switch (type) {
+      case "RECONNECT":
+        this.reconnect(connectionId, socket, data);
+        break;
       case "JOIN_LOBBY":
-        this.joinLobby(playerId, socket);
+        this.joinLobby(playerId, socket, data);
         break;
       case "LEAVE_LOBBY":
-        this.removePlayer(playerId);
-        this.broadcast("GAME_STATE", this.getGameState());
-        this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+        this.leaveLobby(connectionId, socket);
         break;
       case "START_GAME":
-        this.startGame(playerId, socket);
+        this.startGame(playerId, socket, data);
+        break;
+      case "SET_READY":
+        this.setReady(playerId, socket, data);
+        break;
+      case "SET_CHARACTER":
+        this.setCharacter(playerId, socket, data);
+        break;
+      case "SELECT_MAP":
+        this.selectMap(playerId, socket, data);
         break;
       case "MOVE":
         this.startMoving(playerId, socket, data);
@@ -168,7 +198,7 @@ export class GameManager {
     );
 
     for (let count = 0; count < 20 && breakableCandidates.length > 0; count++) {
-      const index = Math.floor(Math.random() * breakableCandidates.length);
+      const index = Math.floor(this.random() * breakableCandidates.length);
       const position = breakableCandidates.splice(index, 1)[0];
       const row = position && tiles[position.y];
       if (position && row) {
@@ -197,12 +227,39 @@ export class GameManager {
     };
   }
 
-  private joinLobby(playerId: string, socket: WebSocket): void {
+  private getLobbyState(): LobbyStateSnapshot {
+    return {
+      players: [...this.players.values()].map(
+        ({ id, name, characterId, ready }) => ({
+          id,
+          name,
+          characterId,
+          ready,
+        }),
+      ),
+      mapId: this.selectedMapId,
+    };
+  }
+
+  private joinLobby(
+    playerId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
     if (this.gameState !== "LOBBY") {
       this.send(socket, "ERROR", { message: "Partie en cours" });
       return;
     }
-    if (this.players.has(playerId)) return;
+    if (this.players.has(playerId)) {
+      const existing = this.players.get(playerId);
+      if (existing) {
+        this.send(socket, "JOINED_LOBBY", {
+          id: existing.id,
+          name: existing.name,
+        });
+      }
+      return;
+    }
     if (this.players.size >= 4) {
       this.send(socket, "ERROR", { message: "Lobby plein" });
       return;
@@ -214,20 +271,27 @@ export class GameManager {
       return;
     }
 
-    this.players.set(
+    const name =
+      isRecord(data) && typeof data.name === "string"
+        ? data.name.trim().slice(0, 24)
+        : `Player ${this.players.size + 1}`;
+    const player = new Player(
       playerId,
-      new Player(
-        playerId,
-        (spawn.x + 0.5) * TILE_SIZE,
-        (spawn.y + 0.5) * TILE_SIZE,
-      ),
+      (spawn.x + 0.5) * TILE_SIZE,
+      (spawn.y + 0.5) * TILE_SIZE,
+      name || `Player ${this.players.size + 1}`,
     );
-    this.send(socket, "JOINED_LOBBY", { id: playerId });
-    this.broadcast("GAME_STATE", this.getGameState());
-    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+    player.characterId = `perso-${this.players.size + 1}`;
+    this.players.set(playerId, player);
+    this.send(socket, "JOINED_LOBBY", { id: playerId, name: player.name });
+    this.broadcastLobbyState();
   }
 
-  private startGame(playerId: string, socket: WebSocket): void {
+  private startGame(
+    playerId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
     if (this.gameState !== "LOBBY") {
       this.send(socket, "ERROR", { message: "Partie en cours" });
       return;
@@ -236,14 +300,181 @@ export class GameManager {
       this.send(socket, "ERROR", { message: "Joueur non inscrit au lobby" });
       return;
     }
-    if (this.players.size < 1) {
-      this.send(socket, "ERROR", { message: "Pas assez de joueurs" });
+    if (
+      data !== undefined &&
+      (!isRecord(data) ||
+        (data.mapId !== undefined && typeof data.mapId !== "string"))
+    ) {
+      this.send(socket, "ERROR", { message: "Données de lancement invalides" });
+      return;
+    }
+    const requestedMapId = isRecord(data) ? data.mapId : undefined;
+    if (requestedMapId !== undefined && requestedMapId !== "classic") {
+      this.send(socket, "ERROR", { message: "Map inconnue" });
+      return;
+    }
+    if (requestedMapId !== undefined) {
+      this.selectedMapId = requestedMapId;
+    }
+    if (this.players.size < 2 || this.players.size > 4) {
+      this.send(socket, "ERROR", {
+        message: "Il faut entre 2 et 4 joueurs",
+      });
+      return;
+    }
+    if ([...this.players.values()].some((player) => !player.ready)) {
+      this.send(socket, "ERROR", {
+        message: "Tous les joueurs doivent être prêts",
+      });
+      return;
+    }
+    const characterIds = [...this.players.values()].map(
+      (player) => player.characterId,
+    );
+    if (
+      characterIds.some((characterId) => characterId.length === 0) ||
+      new Set(characterIds).size !== characterIds.length
+    ) {
+      this.send(socket, "ERROR", {
+        message: "Chaque joueur doit avoir un personnage unique",
+      });
       return;
     }
 
     this.gameState = "IN_GAME";
     this.initialPlayerCount = this.players.size;
-    this.broadcast("IN_GAME");
+    this.gameMap = new TileMap(this.createMap());
+    this.broadcast("GAME_STATE", this.getGameState());
+    this.broadcast("IN_GAME", { mapId: this.selectedMapId });
+  }
+
+  private reconnect(
+    connectionId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
+    if (!isRecord(data) || typeof data.playerId !== "string") {
+      this.send(socket, "ERROR", { message: "ID joueur invalide" });
+      return;
+    }
+    const playerId = data.playerId;
+    const player = this.players.get(playerId);
+    if (!player) {
+      this.send(socket, "ERROR", { message: "Session introuvable" });
+      return;
+    }
+
+    this.connectionPlayers.set(connectionId, playerId);
+    if (this.gameState === "LOBBY") {
+      this.send(socket, "RECONNECTED_LOBBY", {
+        id: player.id,
+        name: player.name,
+      });
+      this.send(socket, "LOBBY_STATE", this.getLobbyState());
+    } else {
+      this.send(socket, "RECONNECTED_GAME", {
+        id: player.id,
+        mapId: this.selectedMapId,
+      });
+      this.send(socket, "GAME_STATE", this.getGameState());
+      this.send(socket, "IN_GAME", { mapId: this.selectedMapId });
+    }
+  }
+
+  private setReady(
+    playerId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
+    const player = this.players.get(playerId);
+    if (this.gameState !== "LOBBY" || !player) {
+      this.send(socket, "ERROR", { message: "Lobby indisponible" });
+      return;
+    }
+    if (!isRecord(data) || typeof data.ready !== "boolean") {
+      this.send(socket, "ERROR", { message: "État prêt invalide" });
+      return;
+    }
+    if (data.ready && player.characterId.length === 0) {
+      this.send(socket, "ERROR", {
+        message: "Choisissez un personnage avant d'être prêt",
+      });
+      return;
+    }
+    player.ready = data.ready;
+    this.broadcastLobbyState();
+  }
+
+  private setCharacter(
+    playerId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
+    const player = this.players.get(playerId);
+    if (this.gameState !== "LOBBY" || !player) {
+      this.send(socket, "ERROR", { message: "Lobby indisponible" });
+      return;
+    }
+    if (
+      !isRecord(data) ||
+      typeof data.characterId !== "string" ||
+      data.characterId.trim().length === 0
+    ) {
+      this.send(socket, "ERROR", { message: "Personnage invalide" });
+      return;
+    }
+    const characterId = data.characterId.trim();
+    const duplicate = [...this.players.values()].some(
+      (candidate) =>
+        candidate.id !== playerId && candidate.characterId === characterId,
+    );
+    if (duplicate) {
+      this.send(socket, "ERROR", {
+        message: "Ce personnage est déjà choisi",
+      });
+      return;
+    }
+    player.characterId = characterId;
+    player.ready = false;
+    this.broadcastLobbyState();
+  }
+
+  private selectMap(
+    playerId: string,
+    socket: WebSocket,
+    data: unknown,
+  ): void {
+    const player = this.players.get(playerId);
+    if (this.gameState !== "LOBBY" || !player) {
+      this.send(socket, "ERROR", { message: "Lobby indisponible" });
+      return;
+    }
+    if (
+      !isRecord(data) ||
+      typeof data.mapId !== "string" ||
+      data.mapId !== "classic"
+    ) {
+      this.send(socket, "ERROR", { message: "Map inconnue" });
+      return;
+    }
+    this.selectedMapId = data.mapId;
+    this.broadcastLobbyState();
+  }
+
+  private leaveLobby(connectionId: string, socket: WebSocket): void {
+    const playerId =
+      this.connectionPlayers.get(connectionId) ?? connectionId;
+    if (!this.players.has(playerId)) {
+      this.send(socket, "ERROR", { message: "Joueur non inscrit au lobby" });
+      return;
+    }
+    this.removePlayer(playerId);
+    this.connectionPlayers.delete(connectionId);
+    this.broadcastLobbyState();
+  }
+
+  private broadcastLobbyState(): void {
+    this.broadcast("LOBBY_STATE", this.getLobbyState());
   }
 
   private startMoving(playerId: string, socket: WebSocket, data: unknown): void {
@@ -515,13 +746,14 @@ export class GameManager {
       const spawn = this.spawnPoints[index++];
       player.revive();
       player.direction = "down";
+      player.ready = false;
       if (spawn) {
         player.x = (spawn.x + 0.5) * TILE_SIZE;
         player.y = (spawn.y + 0.5) * TILE_SIZE;
       }
     }
     this.broadcast("GAME_STATE", this.getGameState());
-    this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+    this.broadcastLobbyState();
   }
 
   /** Retire un joueur ; arrête la partie s'il n'en reste plus assez. */
