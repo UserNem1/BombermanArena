@@ -32,6 +32,8 @@ describe("GameManager", () => {
         y: 48,
         direction: "down",
         moving: false,
+        isAlive: true,
+        stats: { maxBombs: 1, bombRange: 2, speed: 180 },
       },
     ]);
 
