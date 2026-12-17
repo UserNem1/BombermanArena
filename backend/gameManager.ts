@@ -208,7 +208,7 @@ export class GameManager {
       return;
     }
 
-    const spawn = this.spawnPoints[this.players.size];
+    const spawn = this.findFreeSpawn();
     if (!spawn) {
       this.send(socket, "ERROR", { message: "Aucune position disponible" });
       return;
@@ -225,6 +225,23 @@ export class GameManager {
     this.send(socket, "JOINED_LOBBY", { id: playerId });
     this.broadcast("GAME_STATE", this.getGameState());
     this.broadcast("LOBBY_UPDATE", { playerCount: this.players.size });
+  }
+
+  /**
+   * Premier point d'apparition qu'aucun joueur du lobby n'occupe. Se baser sur
+   * le nombre de joueurs ne suffit pas : après un départ, il désignerait la
+   * place d'un joueur encore présent.
+   */
+  private findFreeSpawn(): TilePosition | undefined {
+    const players = [...this.players.values()];
+    return this.spawnPoints.find(
+      (spawn) =>
+        !players.some(
+          (player) =>
+            Math.floor(player.x / TILE_SIZE) === spawn.x &&
+            Math.floor(player.y / TILE_SIZE) === spawn.y,
+        ),
+    );
   }
 
   private startGame(playerId: string, socket: WebSocket): void {
