@@ -1,0 +1,29 @@
+# Packaging du client en exécutable Windows portable : `npm run dist`.
+appId: fr.upjv.bombermanarena
+productName: Bomberman Arena
+directories:
+  output: release
+# Seuls les fichiers chargés à l'exécution sont embarqués. PixiJS est le seul
+# module de node_modules utilisé, via l'import map des pages HTML.
+files:
+  - package.json
+  - index.html
+  - game.html
+  - "electron/**/*.js"
+  - "src/**/*.js"
+  - "!src/**/*.test.js"
+  - "public/**/*"
+  - "!node_modules/**/*"
+  - from: node_modules/pixi.js
+    to: node_modules/pixi.js
+    filter:
+      - package.json
+      - dist/pixi.min.mjs
+npmRebuild: false
+win:
+  target:
+    - target: portable
+      arch: x64
+  signAndEditExecutable: false
+portable:
+  artifactName: "BombermanArena-${version}.exe"
