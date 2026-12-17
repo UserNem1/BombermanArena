@@ -147,7 +147,11 @@ describe("GameManager : bonus", () => {
     expect(sockets[1].ofType("BONUS_SPAWNED")).toEqual([
       { type: "BONUS_SPAWNED", data: { kind: "bomb", x: 4, y: 3 } },
     ]);
-    expect(gameManager.bonuses.get("4,3")).toEqual({ kind: "bomb", x: 4, y: 3 });
+    expect(gameManager.bonuses.get("4,3")).toEqual({
+      kind: "bomb",
+      x: 4,
+      y: 3,
+    });
   });
 
   test("un mur détruit ne laisse parfois rien", () => {
@@ -189,7 +193,10 @@ describe("GameManager : bonus", () => {
     gameManager.bonuses.set("4,3", { kind: "speed", x: 4, y: 3 });
     teleport(gameManager, "p1", 3, 3);
 
-    gameManager.handleMessage("p1", { type: "MOVE", data: { direction: "right" } });
+    gameManager.handleMessage("p1", {
+      type: "MOVE",
+      data: { direction: "right" },
+    });
     for (let tick = 0; tick < 30; tick++) gameManager.updateMovement(1000 / 60);
 
     expect(sockets[0].ofType("BONUS_PICKED")).toEqual([
@@ -212,12 +219,21 @@ describe("GameManager : bonus", () => {
     const { gameManager, sockets } = startGame(() => 0.99);
     gameManager.bonuses.set("4,3", { kind: "bomb", x: 4, y: 3 });
     teleport(gameManager, "p1", 3, 3);
-    gameManager.handleMessage("p1", { type: "MOVE", data: { direction: "right" } });
+    gameManager.handleMessage("p1", {
+      type: "MOVE",
+      data: { direction: "right" },
+    });
     for (let tick = 0; tick < 30; tick++) gameManager.updateMovement(1000 / 60);
 
-    gameManager.handleMessage("p1", { type: "MOVE", data: { direction: "left" } });
+    gameManager.handleMessage("p1", {
+      type: "MOVE",
+      data: { direction: "left" },
+    });
     for (let tick = 0; tick < 30; tick++) gameManager.updateMovement(1000 / 60);
-    gameManager.handleMessage("p1", { type: "MOVE", data: { direction: "right" } });
+    gameManager.handleMessage("p1", {
+      type: "MOVE",
+      data: { direction: "right" },
+    });
     for (let tick = 0; tick < 30; tick++) gameManager.updateMovement(1000 / 60);
 
     expect(sockets[0].ofType("BONUS_PICKED")).toHaveLength(1);

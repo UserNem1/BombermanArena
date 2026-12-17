@@ -239,7 +239,10 @@ describe("GameManager : élimination et fin de partie", () => {
     expect(gameManager.players.get("p1").x).toBe(48);
 
     for (const id of gameManager.players.keys()) {
-      gameManager.handleMessage(id, { type: "SET_READY", data: { ready: true } });
+      gameManager.handleMessage(id, {
+        type: "SET_READY",
+        data: { ready: true },
+      });
     }
     gameManager.handleMessage("p1", { type: "START_GAME" });
     expect(sockets[0].ofType("IN_GAME")).toHaveLength(2);
@@ -269,7 +272,10 @@ describe("GameManager : élimination et fin de partie", () => {
     teleport(gameManager, "p1", 1, 1);
     jest.advanceTimersByTime(3000);
 
-    gameManager.handleMessage("p2", { type: "MOVE", data: { direction: "up" } });
+    gameManager.handleMessage("p2", {
+      type: "MOVE",
+      data: { direction: "up" },
+    });
     gameManager.handleMessage("p2", { type: "PLACE_BOMB" });
 
     expect(sockets[1].ofType("ERROR")).toHaveLength(2);
