@@ -4,6 +4,3 @@ coverage
 *.d.ts
 *.map
 package-lock.json
-backend/Tile.js
-backend/TileMap.js
-backend/TileSet.js

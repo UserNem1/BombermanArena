@@ -18,3 +18,11 @@ frontend/**/*.d.ts.map
 # Planche source des personnages (fichier de travail, non versionné :
 # les planches utilisées par le jeu sont dans client/assets/)
 /Persos.jpg
+
+# Sorties de compilation TypeScript (backend) : la compilation va dans backend/dist/
+backend/*.d.ts
+backend/*.d.ts.map
+backend/*.js.map
+
+# Rapports de couverture
+coverage/
