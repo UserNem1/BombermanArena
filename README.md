@@ -52,6 +52,21 @@ npm start
 
 L'application Electron ouvre le menu, les options et la salle d'attente. La salle d'attente utilise pour l'instant des joueurs simulés et n'est pas encore reliée au serveur.
 
+## Générer l’exécutable Windows
+
+```bash
+cd frontend
+npm ci
+npm run dist
+```
+
+L’exécutable portable est créé dans `frontend/release/`, sans installation nécessaire.
+
+Il est aussi construit automatiquement par GitHub Actions :
+
+- à chaque push et pull request, il est téléchargeable dans l’onglet **Actions** (workflow *Client build*, artefact `bomberman-arena-windows`) ;
+- à chaque tag `v*` (par exemple `v1.0.0`), il est attaché à une **Release** GitHub.
+
 ## Tests
 
 ```bash

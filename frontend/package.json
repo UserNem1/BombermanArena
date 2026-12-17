@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc && tsc -p tsconfig.web.json",
     "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win --publish never",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@types/node": "^24.13.5",
     "electron": "^44.10.1",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vitest": "^5.0.1"
   }

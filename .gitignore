@@ -26,3 +26,6 @@ backend/*.js.map
 
 # Rapports de couverture
 coverage/
+
+# Executables generes par electron-builder
+frontend/release/
