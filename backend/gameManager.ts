@@ -12,6 +12,7 @@ const PLAYER_HITBOX_SIZE = 20;
 const MAX_MOVEMENT_STEP = 2;
 const MAX_DELTA_MS = 50;
 const BOMB_TIMER_SECONDS = 3;
+const MIN_PLAYERS = 2;
 
 interface TileMapSnapshot {
   width: number;
@@ -68,7 +69,6 @@ export class GameManager {
     { x: 1, y: this.gridHeight - 2 },
   ];
   private gameState: "LOBBY" | "IN_GAME" = "LOBBY";
-  private initialPlayerCount = 0;
   private gameMap = new TileMap(this.createMap());
 
   /**
@@ -236,13 +236,12 @@ export class GameManager {
       this.send(socket, "ERROR", { message: "Joueur non inscrit au lobby" });
       return;
     }
-    if (this.players.size < 1) {
+    if (this.players.size < MIN_PLAYERS) {
       this.send(socket, "ERROR", { message: "Pas assez de joueurs" });
       return;
     }
 
     this.gameState = "IN_GAME";
-    this.initialPlayerCount = this.players.size;
     this.broadcast("IN_GAME");
   }
 
@@ -481,24 +480,16 @@ export class GameManager {
     }
   }
 
-  /**
-   * Termine la partie quand il ne reste qu'un survivant (ou aucun).
-   * Une partie lancée à un seul joueur (mode solo/debug) ne se termine que
-   * lorsque ce joueur est éliminé.
-   */
+  /** Termine la partie quand il ne reste qu'un survivant (ou aucun). */
   private checkGameOver(): void {
     if (this.gameState !== "IN_GAME") return;
 
     const survivors = [...this.players.values()].filter(
       (player) => player.isAlive,
     );
-    const isDuel = this.initialPlayerCount >= 2;
-    const isOver = isDuel ? survivors.length <= 1 : survivors.length === 0;
-    if (!isOver) return;
+    if (survivors.length > 1) return;
 
-    this.broadcast("GAME_OVER", {
-      winner: isDuel ? (survivors[0]?.id ?? null) : null,
-    });
+    this.broadcast("GAME_OVER", { winner: survivors[0]?.id ?? null });
     this.resetGame();
   }
 
