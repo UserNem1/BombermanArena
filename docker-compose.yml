@@ -4,6 +4,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: bomberman-backend
+    # Relaie les signaux au processus Node, pour un arrêt immédiat du conteneur.
+    init: true
     ports:
       - "8080:8080"
     restart: unless-stopped
